@@ -10,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from app.agents.clarifications import apply_still_incomplete, should_escalate
 from app.agents.state import IntakeOutput, IntakeState
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import INTAKE_SYSTEM, build_intake_prompt
@@ -43,6 +44,7 @@ async def check_intake_node(state: IntakeState) -> dict:
         state["title"],
         state["description"],
         reviewer_feedback=state.get("reviewer_feedback"),
+        owner_answers=state.get("owner_answers"),
     )
 
     result, log = await call_llm_structured(
@@ -60,7 +62,13 @@ async def check_intake_node(state: IntakeState) -> dict:
         "missing_aspects":      data["missing_aspects"],
         "readiness_notes":      data["readiness_notes"],
         "recommendation":       data["recommendation"],
+        "still_incomplete":     False,
     }
+
+    # بعد جولتين أجوبة من الـ owner وما زالت ناقصة → escalate للـ reviewer
+    round_n = int(state.get("clarification_round") or 0)
+    if should_escalate(intake_result["recommendation"], round_n):
+        intake_result = apply_still_incomplete(intake_result)  # type: ignore[assignment]
 
     if trace_ctx:
         log_generation(

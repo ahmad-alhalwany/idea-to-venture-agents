@@ -66,6 +66,7 @@ export interface IntakeOutput {
   missing_aspects: string[];
   readiness_notes: string;
   recommendation: "ready" | "needs_clarification";
+  still_incomplete?: boolean;
 }
 
 export interface EvaluationOutput {
@@ -223,7 +224,26 @@ export interface PipelineResponse {
   awaiting_stage: string | null;
   failed_stage: string | null;
   failed_error: string | null;
+  clarification_round?: number;
+  still_incomplete?: boolean;
 }
+
+export interface OwnerClarificationResponse {
+  stage_run_id: string;
+  clarification_round: number;
+  max_rounds: number;
+  should_rerun: boolean;
+  message: string;
+}
+
+export const submitIntakeClarifications = (
+  ideaId: string,
+  answers: string[]
+): Promise<OwnerClarificationResponse> =>
+  request<OwnerClarificationResponse>(`/ideas/${ideaId}/intake-clarifications`, {
+    method: "POST",
+    body: JSON.stringify({ answers }),
+  });
 
 export const getIdeaPipeline = (id: string): Promise<PipelineResponse> =>
   request<PipelineResponse>(`/ideas/${id}/pipeline`);
@@ -272,6 +292,8 @@ export const submitIntakeDecision = (
     method: "POST",
     body: JSON.stringify({ decision, comment }),
   });
+
+export const MAX_CLARIFICATION_ROUNDS = 2;
 
 export const submitMarketDecision = (
   ideaId: string,

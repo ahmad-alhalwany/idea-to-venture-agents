@@ -22,11 +22,18 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from langgraph.types import Command
-from pydantic import BaseModel
-from sqlalchemy import func, select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.clarifications import (
+    AUDIT_EVENT_OWNER_ANSWERS,
+    MAX_CLARIFICATION_ROUNDS,
+    can_owner_answer,
+    format_owner_answers,
+    merge_owner_answers,
+)
 from app.core.deps import (
     CurrentUser,
     ReviewerOrAdminUser,
@@ -49,6 +56,19 @@ router = APIRouter(prefix="/ideas", tags=["runs"])
 class DecideRequest(BaseModel):
     decision: ApprovalDecision  # "approved" | "rejected" | "edited"
     comment:  str = ""
+
+
+class OwnerClarificationRequest(BaseModel):
+    """أجوبة الـ owner على clarifying_questions (نفس الترتيب)."""
+    answers: list[str] = Field(..., min_length=1)
+
+
+class OwnerClarificationResponse(BaseModel):
+    stage_run_id:         uuid.UUID
+    clarification_round:  int
+    max_rounds:           int = MAX_CLARIFICATION_ROUNDS
+    should_rerun:         bool = True
+    message:              str
 
 
 class RunResponse(BaseModel):
@@ -127,6 +147,9 @@ class PipelineResponse(BaseModel):
     # آخر فشل للمرحلة الحالية — للـ Retry في الـ UI
     failed_stage:    str | None = None
     failed_error:    str | None = None
+    # Owner clarification loop (Intake)
+    clarification_round: int = 0
+    still_incomplete:    bool = False
 
 
 class ApprovalHistoryItem(BaseModel):
@@ -578,6 +601,129 @@ async def decide_on_intake(
     )
 
 
+# ── POST /ideas/{idea_id}/intake-clarifications ────────────────
+
+@router.post(
+    "/{idea_id}/intake-clarifications",
+    response_model=OwnerClarificationResponse,
+    summary="Owner submits answers to intake clarifying questions",
+)
+async def submit_intake_clarifications(
+    idea_id: uuid.UUID,
+    body: OwnerClarificationRequest,
+    current_user: CurrentUser,
+) -> OwnerClarificationResponse:
+    """
+    الـ owner يجاوب على clarifying_questions (حقل owner_answers منفصل).
+    حد أقصى جولتين → بعدها escalate للـ reviewer مع still incomplete.
+    audit_logs: IDs + round/count فقط (لا نصوص أجوبة).
+    """
+    rls_ctx = get_rls_context(current_user)
+
+    async with get_db_session(rls_ctx) as db:
+        idea = (await db.execute(
+            select(Idea).where(Idea.id == idea_id)
+        )).scalar_one_or_none()
+
+        if idea is None:
+            raise HTTPException(status_code=404, detail="Idea not found")
+
+        if idea.owner_id != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="Only the idea owner can submit clarification answers",
+            )
+
+        if idea.current_stage != IdeaStage.INTAKE.value:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Idea is in '{idea.current_stage}', expected 'intake'",
+            )
+
+        stage_run = (await db.execute(
+            select(StageRun)
+            .where(
+                StageRun.idea_id == idea_id,
+                StageRun.stage == IdeaStage.INTAKE.value,
+            )
+            .order_by(StageRun.started_at.desc())
+            .limit(1)
+        )).scalar_one_or_none()
+
+        if stage_run is None or not stage_run.agent_output:
+            raise HTTPException(status_code=400, detail="No intake result to clarify")
+
+        agent_out = dict(stage_run.agent_output or {})
+        intake_result = agent_out.get("intake_result") or {}
+        if not isinstance(intake_result, dict):
+            raise HTTPException(status_code=400, detail="Invalid intake result")
+
+        recommendation = intake_result.get("recommendation", "")
+        still_incomplete = bool(intake_result.get("still_incomplete"))
+        current_round = int(agent_out.get("clarification_round") or 0)
+
+        if not can_owner_answer(recommendation, current_round, still_incomplete):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Clarification rounds exhausted or not needed — "
+                    "awaiting reviewer (still incomplete)"
+                    if current_round >= MAX_CLARIFICATION_ROUNDS or still_incomplete
+                    else "Intake does not require owner clarifications"
+                ),
+            )
+
+        questions = list(intake_result.get("clarifying_questions") or [])
+        new_block = format_owner_answers(questions, body.answers)
+        if not new_block.strip():
+            raise HTTPException(status_code=400, detail="At least one non-empty answer is required")
+
+        new_round = current_round + 1
+        merged = merge_owner_answers(agent_out.get("owner_answers"), new_block)
+
+        agent_out["owner_answers"] = merged
+        agent_out["clarification_round"] = new_round
+        agent_out["intake_result"] = intake_result
+        stage_run.agent_output = agent_out
+        # أغلق الـ run القديم حتى لا يبقى awaiting؛ الـ UI يعيد تشغيل الـ stream
+        stage_run.status = StageRunStatus.EDITED.value
+
+        await db.execute(
+            text(
+                """
+                INSERT INTO audit_logs
+                    (actor_user_id, event_type, idea_id, stage_run_id, meta)
+                VALUES
+                    (:actor_id, :event_type, :idea_id, :stage_run_id, CAST(:meta AS jsonb))
+                """
+            ),
+            {
+                "actor_id": str(current_user.id),
+                "event_type": AUDIT_EVENT_OWNER_ANSWERS,
+                "idea_id": str(idea_id),
+                "stage_run_id": str(stage_run.id),
+                "meta": json.dumps(
+                    {
+                        "clarification_round": new_round,
+                        "answer_count": len([a for a in body.answers if (a or "").strip()]),
+                    }
+                ),
+            },
+        )
+
+        stage_run_id = stage_run.id
+
+    return OwnerClarificationResponse(
+        stage_run_id=stage_run_id,
+        clarification_round=new_round,
+        should_rerun=True,
+        message=(
+            f"Answers saved (round {new_round}/{MAX_CLARIFICATION_ROUNDS}). "
+            "Re-run intake to continue."
+        ),
+    )
+
+
 # ── GET /ideas/{idea_id}/intake-stream (SSE) ───────────────────
 
 @router.get(
@@ -588,7 +734,7 @@ async def intake_stream(
     idea_id: uuid.UUID,
     request: Request,
     token: str = Query(..., description="JWT token"),
-    feedback: str | None = Query(None, description="Clarifying answers for edit→re-run"),
+    feedback: str | None = Query(None, description="Reviewer notes for edit→re-run"),
 ):
     current_user = await get_user_from_token_string(token)
     rls_ctx = get_rls_context(current_user)
@@ -614,6 +760,20 @@ async def intake_stream(
                 if idea.current_stage != IdeaStage.INTAKE.value:
                     yield sse("error", message=f"Idea is in '{idea.current_stage}', expected 'intake'")
                     return
+
+                # ورّث owner_answers + round من آخر intake run (بعد POST clarifications)
+                prev_intake = (await db.execute(
+                    select(StageRun)
+                    .where(
+                        StageRun.idea_id == idea_id,
+                        StageRun.stage == IdeaStage.INTAKE.value,
+                    )
+                    .order_by(StageRun.started_at.desc())
+                    .limit(1)
+                )).scalar_one_or_none()
+                prev_out = dict(prev_intake.agent_output or {}) if prev_intake else {}
+                inherited_answers = prev_out.get("owner_answers")
+                inherited_round = int(prev_out.get("clarification_round") or 0)
 
                 prev_count = (await db.execute(
                     select(func.count()).select_from(StageRun).where(
@@ -641,12 +801,17 @@ async def intake_stream(
                 idea_title = idea.title
                 idea_desc  = idea.description
 
+            has_owner_answers = bool(inherited_answers and str(inherited_answers).strip())
             yield sse(
                 "started",
                 message=(
-                    "Re-checking intake with clarifications"
-                    if feedback and feedback.strip()
-                    else "Intake check started"
+                    "Re-checking intake with owner answers"
+                    if has_owner_answers
+                    else (
+                        "Re-checking intake with reviewer notes"
+                        if feedback and feedback.strip()
+                        else "Intake check started"
+                    )
                 ),
                 stage_run_id=str(stage_run_id),
             )
@@ -654,18 +819,20 @@ async def intake_stream(
 
             config = {"configurable": {"thread_id": str(stage_run_id)}}
             initial_state = {
-                "idea_id":           str(idea_id),
-                "owner_id":          str(current_user.id),
-                "stage_run_id":      str(stage_run_id),
-                "title":             idea_title,
-                "description":       idea_desc,
-                "reviewer_feedback": (feedback.strip() if feedback else None),
-                "intake_result":     None,
-                "llm_call_log":      None,
-                "human_decision":    None,
-                "human_comment":     None,
-                "error":             None,
-                "langfuse_trace_id": None,
+                "idea_id":              str(idea_id),
+                "owner_id":             str(current_user.id),
+                "stage_run_id":         str(stage_run_id),
+                "title":                idea_title,
+                "description":          idea_desc,
+                "reviewer_feedback":    (feedback.strip() if feedback else None),
+                "owner_answers":        (str(inherited_answers).strip() if has_owner_answers else None),
+                "clarification_round":  inherited_round,
+                "intake_result":        None,
+                "llm_call_log":         None,
+                "human_decision":       None,
+                "human_comment":        None,
+                "error":                None,
+                "langfuse_trace_id":    None,
             }
 
             result = await graph.ainvoke(initial_state, config=config)
@@ -678,20 +845,33 @@ async def intake_stream(
                           model=log["model"],
                           latency_ms=log["latency_ms"])
 
-            if result.get("intake_result"):
-                await _persist_agent_output(stage_run_id, {"intake_result": result["intake_result"]})
+            intake_out = result.get("intake_result")
+            if intake_out:
+                persist: dict = {
+                    "intake_result": intake_out,
+                    "clarification_round": inherited_round,
+                }
+                if has_owner_answers:
+                    persist["owner_answers"] = str(inherited_answers).strip()
+                await _persist_agent_output(stage_run_id, persist)
 
             state_snapshot = await graph.aget_state(config)
             if len(state_snapshot.next) > 0:
+                still = bool((intake_out or {}).get("still_incomplete"))
+                msg = (
+                    "Still incomplete after 2 clarification rounds — awaiting reviewer. ✅"
+                    if still
+                    else "Intake check complete! Awaiting reviewer decision. ✅"
+                )
                 yield sse(
                     "awaiting_approval",
-                    message="Intake check complete! Awaiting reviewer decision. ✅",
-                    intake_result=result.get("intake_result"),
+                    message=msg,
+                    intake_result=intake_out,
                     thread_id=str(stage_run_id),
                     stage_run_id=str(stage_run_id),
                 )
             else:
-                yield sse("complete", intake_result=result.get("intake_result"))
+                yield sse("complete", intake_result=intake_out)
 
         except Exception as exc:
             await _save_provider_failure_logs(stage_run_id, exc)
@@ -2117,11 +2297,21 @@ async def get_idea_pipeline(
         failed_stage = current_sr.stage
         failed_error = current_sr.error_message or "Stage failed"
 
+    intake_sr = latest.get(IdeaStage.INTAKE.value)
+    intake_agent_out = dict(intake_sr.agent_output or {}) if intake_sr else {}
+    intake_result = _pick(IdeaStage.INTAKE.value, "intake_result")
+    clarification_round = int(intake_agent_out.get("clarification_round") or 0)
+    still_incomplete = bool(
+        (intake_result or {}).get("still_incomplete")
+        if isinstance(intake_result, dict)
+        else False
+    )
+
     return PipelineResponse(
         idea_id=idea_id,
         current_stage=idea.current_stage,
         stages=stages,
-        intake_result=_pick(IdeaStage.INTAKE.value, "intake_result"),
+        intake_result=intake_result,
         evaluation=_pick(IdeaStage.EVALUATION.value, "evaluation"),
         market_analysis=_pick(IdeaStage.MARKET_ANALYSIS.value, "market_analysis"),
         business_case=_pick(IdeaStage.BUSINESS_CASE.value, "business_case"),
@@ -2129,6 +2319,8 @@ async def get_idea_pipeline(
         awaiting_stage=awaiting_stage,
         failed_stage=failed_stage,
         failed_error=failed_error,
+        clarification_round=clarification_round,
+        still_incomplete=still_incomplete,
     )
 
 

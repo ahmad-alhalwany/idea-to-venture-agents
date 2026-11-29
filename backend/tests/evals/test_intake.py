@@ -38,11 +38,16 @@ VAGUE_IDEA = EvalIdea(
 )
 
 
-async def run_intake(idea: EvalIdea, feedback: str | None = None) -> IntakeResult:
+async def run_intake(
+    idea: EvalIdea,
+    feedback: str | None = None,
+    owner_answers: str | None = None,
+) -> IntakeResult:
     user_prompt = build_intake_prompt(
         idea.title,
         idea.description,
         reviewer_feedback=feedback,
+        owner_answers=owner_answers,
     )
     try:
         result, _ = await call_llm_structured(
@@ -90,10 +95,25 @@ async def test_intake_schema_recommendation_valid(idea: EvalIdea):
 
 @pytest.mark.eval
 async def test_intake_schema_with_feedback():
-    """إعادة intake مع clarifications يجب أن تبقى schema-valid."""
+    """إعادة intake مع reviewer notes يجب أن تبقى schema-valid."""
     result = await run_intake(
         VAGUE_IDEA,
         feedback="Primary users are factory supervisors. Success metric: 20% downtime reduction in 90 days.",
+    )
+    assert result.recommendation in ("ready", "needs_clarification")
+
+
+@pytest.mark.eval
+async def test_intake_schema_with_owner_answers():
+    """إعادة intake مع owner_answers (منفصل عن reviewer_feedback) تبقى schema-valid."""
+    result = await run_intake(
+        VAGUE_IDEA,
+        owner_answers=(
+            "Q: Who is the primary user?\n"
+            "A: Factory supervisors on the night shift.\n\n"
+            "Q: What success metric?\n"
+            "A: 20% downtime reduction in 90 days."
+        ),
     )
     assert result.recommendation in ("ready", "needs_clarification")
 

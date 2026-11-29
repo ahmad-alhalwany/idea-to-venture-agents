@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     sequence_number BIGINT NOT NULL DEFAULT nextval('audit_log_seq'),
     actor_user_id   UUID REFERENCES users(id),
     actor_ip        INET,
-    event_type      VARCHAR(50) NOT NULL CHECK (event_type IN ('idea_submitted','stage_started','stage_completed','stage_failed','approval_requested','approval_decided','idea_rejected','idea_venture_ready','user_login','permission_denied')),
+    event_type      VARCHAR(50) NOT NULL CHECK (event_type IN ('idea_submitted','stage_started','stage_completed','stage_failed','approval_requested','approval_decided','idea_rejected','idea_venture_ready','user_login','permission_denied','intake_owner_answers')),
     idea_id         UUID,
     stage_run_id    UUID,
     meta            JSONB NOT NULL DEFAULT '{}',

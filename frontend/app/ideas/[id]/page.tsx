@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getIdea, getIdeaCosts, getIdeaPipeline, getIdeaApprovals, submitDecision, submitMarketDecision, submitBusinessDecision, submitCriticDecision,
-  submitIntakeDecision,
+  submitIntakeDecision, submitIntakeClarifications, MAX_CLARIFICATION_ROUNDS,
   type EvaluationOutput, type MarketOutput, type BusinessCaseOutput, type CriticOutput, type RunResponse,
   type IdeaCostResponse, type IntakeOutput, type ApprovalHistoryItem
 } from "@/lib/api";
@@ -129,18 +129,36 @@ function IntakePanel({
   status,
   ideaId,
   canDecide,
+  isOwner,
+  clarificationRound,
   onEditRerun,
+  onOwnerAnswersRerun,
 }: {
   intake: IntakeOutput;
   status: string;
   ideaId: string;
   /** reviewer/admin AND not the idea owner (SoD) */
   canDecide: boolean;
+  isOwner: boolean;
+  clarificationRound: number;
   onEditRerun?: (feedback: string) => void;
+  onOwnerAnswersRerun?: () => void;
 }) {
   const qc = useQueryClient();
   const [comment, setComment] = useState("");
   const [runStatus, setRunStatus] = useState<RunResponse | null>(null);
+  const [ownerAnswers, setOwnerAnswers] = useState<string[]>(
+    () => intake.clarifying_questions.map(() => "")
+  );
+
+  const stillIncomplete = !!intake.still_incomplete;
+  const canOwnerClarify =
+    isOwner &&
+    status === "awaiting_approval" &&
+    intake.recommendation === "needs_clarification" &&
+    !stillIncomplete &&
+    clarificationRound < MAX_CLARIFICATION_ROUNDS &&
+    intake.clarifying_questions.length > 0;
 
   const { mutate: decide, isPending } = useMutation({
     mutationFn: (decision: "approved" | "rejected" | "edited") =>
@@ -157,20 +175,36 @@ function IntakePanel({
     },
   });
 
+  const { mutate: submitAnswers, isPending: answering } = useMutation({
+    mutationFn: () => submitIntakeClarifications(ideaId, ownerAnswers),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["idea-pipeline", ideaId] });
+      onOwnerAnswersRerun?.();
+    },
+  });
+
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-5">
       <div className="flex items-center gap-2">
         <ClipboardList className="w-5 h-5 text-slate-600" />
         <h2 className="font-semibold text-gray-900">Intake Check</h2>
         <span className={`ml-auto text-xs font-medium px-2.5 py-1 rounded-full
-          ${intake.recommendation === "ready" ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
-          {intake.recommendation === "ready" ? "Ready" : "Needs clarification"}
+          ${intake.recommendation === "ready" ? "bg-green-100 text-green-700" :
+            stillIncomplete ? "bg-orange-100 text-orange-800" : "bg-amber-100 text-amber-800"}`}>
+          {intake.recommendation === "ready" ? "Ready" :
+            stillIncomplete ? "Still incomplete" : "Needs clarification"}
         </span>
       </div>
 
       <p className="text-sm text-gray-600 leading-relaxed">{intake.readiness_notes}</p>
 
-      {intake.clarifying_questions.length > 0 && (
+      {stillIncomplete && (
+        <p className="text-xs text-orange-800 bg-orange-50 border border-orange-100 rounded-lg px-3 py-2">
+          Max {MAX_CLARIFICATION_ROUNDS} clarification rounds used — awaiting independent reviewer.
+        </p>
+      )}
+
+      {intake.clarifying_questions.length > 0 && !canOwnerClarify && (
         <div>
           <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-2">Clarifying Questions</p>
           <ol className="list-decimal list-inside space-y-1">
@@ -194,15 +228,46 @@ function IntakePanel({
         </div>
       )}
 
+      {canOwnerClarify && !runStatus && (
+        <div className="border-t border-gray-100 pt-5 space-y-3">
+          <p className="text-sm font-medium text-gray-700">
+            Answer clarifying questions (round {clarificationRound + 1}/{MAX_CLARIFICATION_ROUNDS}):
+          </p>
+          {intake.clarifying_questions.map((q, i) => (
+            <div key={i} className="space-y-1">
+              <label className="text-xs text-gray-600 font-medium">{i + 1}. {q}</label>
+              <textarea
+                value={ownerAnswers[i] ?? ""}
+                onChange={(e) => {
+                  const next = [...ownerAnswers];
+                  next[i] = e.target.value;
+                  setOwnerAnswers(next);
+                }}
+                rows={2}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-slate-500 resize-none"
+              />
+            </div>
+          ))}
+          <button
+            onClick={() => submitAnswers()}
+            disabled={answering || !ownerAnswers.some((a) => a.trim())}
+            className="w-full py-2.5 bg-amber-500 text-white text-sm font-medium rounded-lg hover:bg-amber-600 disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {answering ? <Loader2 className="w-4 h-4 animate-spin" /> : <AlertTriangle className="w-4 h-4" />}
+            Submit answers &amp; re-check
+          </button>
+        </div>
+      )}
+
       {status === "awaiting_approval" && canDecide && !runStatus && (
         <div className="border-t border-gray-100 pt-5 space-y-3">
           <p className="text-sm font-medium text-gray-700">Your decision:</p>
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="For Edit: paste answers to clarifying questions..."
+            placeholder="Optional comment (Edit: reviewer notes for re-run)..."
             rows={3}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-500 resize-none"
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-slate-500 resize-none"
           />
           <div className="flex flex-col sm:flex-row gap-3">
             <button
@@ -219,7 +284,7 @@ function IntakePanel({
               className="flex-1 py-2.5 bg-amber-500 text-white text-sm font-medium rounded-lg hover:bg-amber-600 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <AlertTriangle className="w-4 h-4" />}
-              Submit Clarifications
+              Edit &amp; re-run
             </button>
             <button
               onClick={() => decide("rejected")}
@@ -232,7 +297,7 @@ function IntakePanel({
           </div>
         </div>
       )}
-      {status === "awaiting_approval" && !canDecide && !runStatus && (
+      {status === "awaiting_approval" && !canDecide && !canOwnerClarify && !runStatus && (
         <p className="text-xs text-gray-500 border-t border-gray-100 pt-4">
           Awaiting an independent reviewer (separation of duties — owners cannot decide on their own idea).
         </p>
@@ -1333,9 +1398,15 @@ function IdeaDetailContent() {
             status={intakeStatus ?? ""}
             ideaId={idea.id}
             canDecide={canDecide}
+            isOwner={!!user && user.id === idea.owner_id}
+            clarificationRound={pipeline?.clarification_round ?? 0}
             onEditRerun={(feedback) => {
               qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
               intakeStream.startStream(idea.id, feedback);
+            }}
+            onOwnerAnswersRerun={() => {
+              qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
+              intakeStream.startStream(idea.id);
             }}
           />
         )}

@@ -33,6 +33,7 @@ class IntakeOutput(TypedDict):
     missing_aspects:        list[str]
     readiness_notes:        str
     recommendation:         str   # "ready" | "needs_clarification"
+    still_incomplete:       bool  # بعد جولتين أسئلة بدون اكتمال → reviewer
 
 
 class IntakeState(TypedDict):
@@ -41,7 +42,9 @@ class IntakeState(TypedDict):
     stage_run_id: str
     title:        str
     description:  str
-    reviewer_feedback: Optional[str]  # إجابات توضيحية عند edit
+    reviewer_feedback: Optional[str]  # ملاحظات المراجع عند edit (مسار منفصل)
+    owner_answers: Optional[str]      # أجوبة الـ owner على clarifying questions
+    clarification_round: int          # عدد جولات أجوبة الـ owner (max 2)
 
     intake_result:     Optional[IntakeOutput]
     llm_call_log:      Optional[dict]

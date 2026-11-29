@@ -32,6 +32,7 @@ def build_intake_prompt(
     title: str,
     description: str,
     reviewer_feedback: str | None = None,
+    owner_answers: str | None = None,
 ) -> str:
     base = f"""Review this employee idea for intake completeness:
 
@@ -39,12 +40,19 @@ def build_intake_prompt(
 
 **Description:** {description}
 """
+    if owner_answers and owner_answers.strip():
+        base += f"""
+**Owner answers to clarifying questions:**
+{owner_answers.strip()}
+
+Re-assess completeness with the owner's answers.
+"""
     if reviewer_feedback and reviewer_feedback.strip():
         base += f"""
-**Additional clarifications from the submitter/reviewer:**
+**Additional notes from the reviewer:**
 {reviewer_feedback.strip()}
 
-Re-assess completeness with this new information.
+Re-assess completeness with this reviewer feedback.
 """
     base += """
 Return:
