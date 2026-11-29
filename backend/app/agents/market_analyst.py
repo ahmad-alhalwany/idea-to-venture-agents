@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from app.agents.state import MarketAnalysisState, MarketOutput
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import MARKET_ANALYST_SYSTEM, build_market_prompt
-from app.llm.wrapper import LLMAllProvidersFailed, call_llm_mock, call_llm_structured
+from app.llm.wrapper import call_llm_structured
 from app.tools.web_search import format_hits_for_prompt, search_web
 
 
@@ -101,19 +101,13 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
     )
 
     # 4. استدعاء الـ LLM
-    try:
-        result, log = await call_llm_structured(
-            system_prompt=MARKET_ANALYST_SYSTEM,
-            user_prompt=user_prompt,
-            output_schema=MarketAnalysisResult,
-            timeout_secs=45,   # market analysis يحتاج وقتاً أكثر
-        )
-    except LLMAllProvidersFailed as exc:
-        print(f"⚠️  Market agent: all providers failed, using mock. Errors: {exc.errors}")
-        result, log = await call_llm_mock(
-            output_schema=MarketAnalysisResult,
-            title=state["title"],
-        )
+    result, log = await call_llm_structured(
+        system_prompt=MARKET_ANALYST_SYSTEM,
+        user_prompt=user_prompt,
+        output_schema=MarketAnalysisResult,
+        timeout_secs=45,
+        mock_title=state["title"],
+    )
 
     # 5. تحويل النتيجة + إرفاق المصادر الحقيقية من الـ tool
     result_dict = result.model_dump()

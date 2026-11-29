@@ -890,6 +890,54 @@ function CostPanel({ costs }: { costs: IdeaCostResponse }) {
           </table>
         </div>
       )}
+
+      {(costs.calls?.length ?? 0) > 0 && (
+        <div className="overflow-x-auto">
+          <p className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold mb-2">
+            Per call
+          </p>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-gray-400 border-b border-gray-100">
+                <th className="pb-2 font-medium">Stage</th>
+                <th className="pb-2 font-medium">Provider</th>
+                <th className="pb-2 font-medium">Model</th>
+                <th className="pb-2 font-medium">Status</th>
+                <th className="pb-2 font-medium">ms</th>
+              </tr>
+            </thead>
+            <tbody>
+              {costs.calls.map((c) => (
+                <tr key={c.id} className="border-b border-gray-50 text-gray-700">
+                  <td className="py-2">{STAGE_META[c.stage]?.label ?? c.stage}</td>
+                  <td className="py-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      {c.provider}
+                      {c.is_mock && (
+                        <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase bg-amber-100 text-amber-800 border border-amber-200">
+                          MOCK
+                        </span>
+                      )}
+                    </span>
+                  </td>
+                  <td className="py-2 font-mono text-[11px]">{c.model}</td>
+                  <td className="py-2">
+                    <span className={c.status === "success" || c.status === "fallback_used" ? "text-green-700" : "text-red-600"}>
+                      {c.status}
+                    </span>
+                    {c.error_message && (
+                      <p className="text-[10px] text-red-500 mt-0.5 max-w-xs truncate" title={c.error_message}>
+                        {c.error_message}
+                      </p>
+                    )}
+                  </td>
+                  <td className="py-2">{c.latency_ms}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

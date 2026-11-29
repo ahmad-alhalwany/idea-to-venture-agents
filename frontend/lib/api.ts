@@ -173,6 +173,21 @@ export interface StageCostBreakdown {
   providers: string[];
 }
 
+export interface LlmCallRow {
+  id: string;
+  stage: string;
+  provider: string;
+  model: string;
+  status: string;
+  latency_ms: number;
+  tokens_in: number;
+  tokens_out: number;
+  cost_eur: number;
+  error_message: string | null;
+  is_mock: boolean;
+  called_at: string | null;
+}
+
 export interface IdeaCostResponse {
   idea_id: string;
   total_calls: number;
@@ -181,6 +196,7 @@ export interface IdeaCostResponse {
   total_cost_eur: number;
   total_latency_ms: number;
   by_stage: StageCostBreakdown[];
+  calls: LlmCallRow[];
 }
 
 export const getIdeaCosts = (id: string): Promise<IdeaCostResponse> =>

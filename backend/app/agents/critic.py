@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from app.agents.state import CriticOutput, CriticState
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import CRITIC_SYSTEM, build_critic_prompt
-from app.llm.wrapper import LLMAllProvidersFailed, call_llm_mock, call_llm_structured
+from app.llm.wrapper import call_llm_structured
 
 
 class CriticResult(BaseModel):
@@ -53,19 +53,13 @@ async def critique_node(state: CriticState) -> dict:
         reviewer_feedback=state.get("reviewer_feedback"),
     )
 
-    try:
-        result, log = await call_llm_structured(
-            system_prompt=CRITIC_SYSTEM,
-            user_prompt=user_prompt,
-            output_schema=CriticResult,
-            timeout_secs=45,
-        )
-    except LLMAllProvidersFailed as exc:
-        print(f"⚠️  Critic agent: all providers failed, using mock. Errors: {exc.errors}")
-        result, log = await call_llm_mock(
-            output_schema=CriticResult,
-            title=state["title"],
-        )
+    result, log = await call_llm_structured(
+        system_prompt=CRITIC_SYSTEM,
+        user_prompt=user_prompt,
+        output_schema=CriticResult,
+        timeout_secs=45,
+        mock_title=state["title"],
+    )
 
     data = result.model_dump()
     critique: CriticOutput = {

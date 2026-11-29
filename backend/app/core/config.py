@@ -39,10 +39,16 @@ class Settings(BaseSettings):
     environment: str = "development"   # development | production
     debug: bool = False
 
-    # ── LLM Providers (كلها اختيارية — نستخدم الـ available) ──
+    # ── LLM Providers ──
+    # llm_mode: "real" (default) | "mock" (explicit only — never silent fallback)
+    llm_mode: str = "real"
     groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-20b"
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-1.5-flash"
     ollama_base_url: str = "http://localhost:11434"
+    # Empty = skip Ollama chat in the fallback chain
+    ollama_chat_model: str = ""
 
     # ── Langfuse (self-hosted observability) ────────────────
     # قيم فارغة → tracing معطَّل gracefully (لا يفشل الـ startup)

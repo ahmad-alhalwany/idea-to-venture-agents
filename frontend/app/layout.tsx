@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // suppressHydrationWarning: browser extensions (Grammarly, etc.) inject
     // attributes onto <html> before React hydrates — not an app bug.
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geist.className} bg-gray-50 min-h-screen`}>
+      <body className={`${geist.className} bg-gray-50 min-h-screen`} suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

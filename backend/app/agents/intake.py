@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from app.agents.state import IntakeOutput, IntakeState
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import INTAKE_SYSTEM, build_intake_prompt
-from app.llm.wrapper import LLMAllProvidersFailed, call_llm_mock, call_llm_structured
+from app.llm.wrapper import call_llm_structured
 
 
 class IntakeResult(BaseModel):
@@ -45,19 +45,13 @@ async def check_intake_node(state: IntakeState) -> dict:
         reviewer_feedback=state.get("reviewer_feedback"),
     )
 
-    try:
-        result, log = await call_llm_structured(
-            system_prompt=INTAKE_SYSTEM,
-            user_prompt=user_prompt,
-            output_schema=IntakeResult,
-            timeout_secs=30,
-        )
-    except LLMAllProvidersFailed as exc:
-        print(f"⚠️  Intake agent: all providers failed, using mock. Errors: {exc.errors}")
-        result, log = await call_llm_mock(
-            output_schema=IntakeResult,
-            title=state["title"],
-        )
+    result, log = await call_llm_structured(
+        system_prompt=INTAKE_SYSTEM,
+        user_prompt=user_prompt,
+        output_schema=IntakeResult,
+        timeout_secs=45,
+        mock_title=state["title"],
+    )
 
     data = result.model_dump()
     intake_result: IntakeOutput = {

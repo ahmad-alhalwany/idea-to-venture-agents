@@ -2,24 +2,18 @@
 LLM Wrapper — Provider Fallback + Structured Output + Logging
 ==============================================================
 
-هذا الملف هو Priority #4 (Operations):
-    - Timeouts: كل provider له وقت أقصى
-    - Retries: نجرب provider التالي تلقائياً عند الفشل
-    - Provider Fallback: Groq → Gemini → Ollama → Mock
-    - Logging: كل استدعاء يُسجَّل في llm_calls table
-
-لماذا نفصله عن الـ agents؟
-    الـ agents تعرف "ماذا تطلب" (prompt).
-    الـ wrapper يعرف "كيف تطلب" (provider, timeout, fallback).
-    هذا الفصل يسهّل:
-    - تغيير الـ provider بدون تعديل الـ agent
-    - اختبار الـ agent بـ mock LLM
-    - مراقبة التكلفة بشكل مركزي
+Priority #4 (Operations):
+    - Timeouts per provider
+    - Fallback: Groq → Gemini → Ollama (real mode only)
+    - Mock ONLY when LLM_MODE=mock (explicit) — never as silent fallback
+    - Logging: every attempt can be persisted via LLMCallLog
 """
+
+from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Type, TypeVar
 
 from langchain_core.language_models import BaseChatModel
@@ -28,127 +22,143 @@ from pydantic import BaseModel
 
 from app.core.config import get_settings
 
-settings = get_settings()
-
 T = TypeVar("T", bound=BaseModel)
 
 
-# ── Call Log ──────────────────────────────────────────────────
-
 @dataclass
 class LLMCallLog:
-    """
-    بيانات كل استدعاء LLM — تُحفظ في llm_calls table.
-    نُعيدها من الـ wrapper بدلاً من الكتابة مباشرة في DB
-    لأن الـ wrapper لا يملك DB session (stateless).
-    """
-    provider:      str
-    model:         str
-    latency_ms:    int
-    status:        str             # success | timeout | provider_error | fallback_used
-    tokens_in:     int   = 0
-    tokens_out:    int   = 0
-    cost_eur:      float = 0.0     # 0 للـ local/free tier
+    provider: str
+    model: str
+    latency_ms: int
+    status: str  # success | timeout | provider_error | fallback_used
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_eur: float = 0.0
     error_message: str | None = None
 
 
-# ── Provider Configuration ────────────────────────────────────
+class LLMAllProvidersFailed(Exception):
+    def __init__(self, errors: list[str], attempt_logs: list[LLMCallLog] | None = None):
+        self.errors = errors
+        self.attempt_logs = attempt_logs or []
+        super().__init__(f"All LLM providers failed: {'; '.join(errors)}")
+
+
+def llm_mode() -> str:
+    mode = (get_settings().llm_mode or "real").strip().lower()
+    return "mock" if mode == "mock" else "real"
+
+
+def configured_provider_chain() -> list[str]:
+    """Names that would be attempted in real mode (for startup log)."""
+    s = get_settings()
+    names: list[str] = []
+    if s.groq_api_key:
+        names.append("groq")
+    if s.gemini_api_key:
+        names.append("gemini")
+    if (s.ollama_chat_model or "").strip():
+        names.append("ollama")
+    return names
+
 
 def _get_providers() -> list[tuple[str, BaseChatModel, str]]:
-    """
-    يُعيد قائمة الـ providers المتاحة بالترتيب المفضّل.
+    """Build live provider list from current settings (not import-time snapshot)."""
+    s = get_settings()
+    providers: list[tuple[str, BaseChatModel, str]] = []
 
-    لماذا نفحص الـ keys هنا وليس عند الـ startup؟
-        الـ keys يمكن أن تُضاف بعد الـ startup (env reload).
-        أيضاً: هذا يسهّل الاختبار (نضبط env var في الـ test).
-
-    Groq أول لأنه الأسرع (200ms latency مقارنة بـ 1-2s للبقية).
-    """
-    providers = []
-
-    # Groq — مجاني وسريع جداً
-    if settings.groq_api_key:
+    if s.groq_api_key:
         try:
             from langchain_groq import ChatGroq
-            providers.append((
-                "groq",
-                ChatGroq(
-                    api_key=settings.groq_api_key,
-                    model="llama-3.1-8b-instant",
-                    temperature=0,
-                    max_retries=0,  # نتولى الـ retry نحن
-                ),
-                "llama-3.1-8b-instant",
-            ))
+
+            model = (s.groq_model or "openai/gpt-oss-20b").strip()
+            providers.append(
+                (
+                    "groq",
+                    ChatGroq(
+                        api_key=s.groq_api_key,
+                        model=model,
+                        temperature=0,
+                        max_retries=0,
+                    ),
+                    model,
+                )
+            )
         except ImportError:
             pass
 
-    # Gemini — مجاني مع quota
-    if settings.gemini_api_key:
+    if s.gemini_api_key:
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
-            providers.append((
-                "gemini",
-                ChatGoogleGenerativeAI(
-                    google_api_key=settings.gemini_api_key,
-                    model="gemini-1.5-flash",
-                    temperature=0,
-                ),
-                "gemini-1.5-flash",
-            ))
+
+            model = (s.gemini_model or "gemini-1.5-flash").strip()
+            providers.append(
+                (
+                    "gemini",
+                    ChatGoogleGenerativeAI(
+                        google_api_key=s.gemini_api_key,
+                        model=model,
+                        temperature=0,
+                    ),
+                    model,
+                )
+            )
         except ImportError:
             pass
 
-    # Ollama — محلي مجاني تماماً
-    try:
-        from langchain_ollama import ChatOllama
-        providers.append((
-            "ollama",
-            ChatOllama(
-                base_url=settings.ollama_base_url,
-                model="llama3.2",
-                temperature=0,
-            ),
-            "llama3.2",
-        ))
-    except ImportError:
-        pass
+    ollama_model = (s.ollama_chat_model or "").strip()
+    if ollama_model:
+        try:
+            from langchain_ollama import ChatOllama
+
+            providers.append(
+                (
+                    "ollama",
+                    ChatOllama(
+                        base_url=s.ollama_base_url,
+                        model=ollama_model,
+                        temperature=0,
+                    ),
+                    ollama_model,
+                )
+            )
+        except ImportError:
+            pass
 
     return providers
 
-
-# ── Main Wrapper Function ─────────────────────────────────────
 
 async def call_llm_structured(
     system_prompt: str,
     user_prompt: str,
     output_schema: Type[T],
     timeout_secs: int = 30,
+    *,
+    mock_title: str = "idea",
 ) -> tuple[T, LLMCallLog]:
     """
-    يستدعي LLM مع:
-    - Structured output (Pydantic schema)
-    - Provider fallback (Groq → Gemini → Ollama)
-    - Timeout per provider
-    - Detailed logging
-
-    يُعيد (result, log_data) ولا يكتب في DB مباشرة.
-    المُستدعي (agent node) مسؤول عن حفظ log_data.
-
-    مثال الاستخدام:
-        result, log = await call_llm_structured(
-            system_prompt=EVALUATOR_SYSTEM,
-            user_prompt=build_evaluator_prompt(title, description),
-            output_schema=EvaluationResult,
-        )
+    Structured LLM call.
+    - LLM_MODE=mock → call_llm_mock only (explicit)
+    - LLM_MODE=real → Groq → Gemini → Ollama; on total failure raise
+      LLMAllProvidersFailed (no silent mock).
     """
+    if llm_mode() == "mock":
+        return await call_llm_mock(output_schema=output_schema, title=mock_title)
+
     messages = [
         SystemMessage(content=system_prompt),
         HumanMessage(content=user_prompt),
     ]
 
     providers = _get_providers()
+    if not providers:
+        raise LLMAllProvidersFailed(
+            ["no providers configured (set GROQ_API_KEY / GEMINI_API_KEY / OLLAMA_CHAT_MODEL)"],
+            attempt_logs=[],
+        )
+
     errors: list[str] = []
+    attempt_logs: list[LLMCallLog] = []
 
     for i, (provider_name, llm, model_name) in enumerate(providers):
         is_fallback = i > 0
@@ -156,56 +166,61 @@ async def call_llm_structured(
 
         try:
             structured_llm = llm.with_structured_output(output_schema)
-
             result = await asyncio.wait_for(
                 structured_llm.ainvoke(messages),
                 timeout=timeout_secs,
             )
-
             latency = int((time.monotonic() - t0) * 1000)
-            print(f"✅ LLM [{provider_name}/{model_name}] {latency}ms "
-                  f"{'(fallback)' if is_fallback else ''}")
-
+            print(
+                f"✅ LLM [{provider_name}/{model_name}] {latency}ms "
+                f"{'(fallback)' if is_fallback else ''}"
+            )
             return result, LLMCallLog(
                 provider=provider_name,
                 model=model_name,
                 latency_ms=latency,
                 status="fallback_used" if is_fallback else "success",
             )
-
         except asyncio.TimeoutError:
             latency = int((time.monotonic() - t0) * 1000)
             msg = f"{provider_name}: timeout after {timeout_secs}s"
             errors.append(msg)
+            attempt_logs.append(
+                LLMCallLog(
+                    provider=provider_name,
+                    model=model_name,
+                    latency_ms=latency,
+                    status="timeout",
+                    error_message=msg,
+                )
+            )
             print(f"⏱️  LLM [{provider_name}] timed out after {latency}ms")
-
         except Exception as exc:
             latency = int((time.monotonic() - t0) * 1000)
-            msg = f"{provider_name}: {type(exc).__name__}: {str(exc)[:100]}"
+            msg = f"{provider_name}: {type(exc).__name__}: {str(exc)[:160]}"
             errors.append(msg)
-            print(f"❌ LLM [{provider_name}] failed: {str(exc)[:80]}")
+            attempt_logs.append(
+                LLMCallLog(
+                    provider=provider_name,
+                    model=model_name,
+                    latency_ms=latency,
+                    status="provider_error",
+                    error_message=str(exc)[:500],
+                )
+            )
+            print(f"❌ LLM [{provider_name}] failed: {str(exc)[:100]}")
 
-    # كل الـ providers فشلت
-    raise LLMAllProvidersFailed(errors)
+    raise LLMAllProvidersFailed(errors, attempt_logs=attempt_logs)
 
-
-# ── Mock Fallback (Dev/Test) ──────────────────────────────────
 
 async def call_llm_mock(
     output_schema: Type[T],
     title: str,
     **kwargs,
 ) -> tuple[T, LLMCallLog]:
-    """
-    Mock LLM لبيئة التطوير عندما لا يوجد أي provider متاح.
-    يُنشئ نموذج Pydantic بقيم افتراضية — ليس للـ production.
-
-    نكتشف نوع الـ schema من اسمه ونُعيد بيانات مناسبة.
-    هذا يسمح لنا باستخدام نفس الـ wrapper مع أي agent.
-    """
+    """Explicit mock only — used when LLM_MODE=mock (tests / offline)."""
     schema_name = output_schema.__name__
 
-    # Mock data بحسب نوع الـ schema
     if "Intake" in schema_name:
         mock_data = {
             "is_complete": False,
@@ -243,9 +258,9 @@ async def call_llm_mock(
         }
     elif "Business" in schema_name:
         mock_data = {
-            "estimated_cost_eur":    f"[MOCK] €80k–120k initial for '{title[:25]}'",
+            "estimated_cost_eur": f"[MOCK] €80k–120k initial for '{title[:25]}'",
             "estimated_revenue_yr1": "[MOCK] €150k–220k year-1 revenue",
-            "break_even_months":     18,
+            "break_even_months": 18,
             "key_assumptions": [
                 "Pilot customers convert within 6 months",
                 "Average contract value ~€25k",
@@ -257,47 +272,47 @@ async def call_llm_mock(
                 "Regulatory compliance cost overrun",
             ],
             "viability_score": 7,
-            "recommendation":  "go",
+            "recommendation": "go",
         }
     elif "Market" in schema_name:
-        # sources تُضاف خارج الـ LLM schema من web_search tool
         mock_data = {
-            "market_size":       f"[MOCK] ~€500M European market for '{title[:30]}'",
-            "top_competitors":   [
-                {"name": "CompetitorA", "description": "Market leader with 35% share", "threat": "high"},
-                {"name": "CompetitorB", "description": "Growing startup in this space",  "threat": "medium"},
+            "market_size": f"[MOCK] ~€500M European market for '{title[:30]}'",
+            "top_competitors": [
+                {
+                    "name": "CompetitorA",
+                    "description": "Market leader with 35% share",
+                    "threat": "high",
+                },
+                {
+                    "name": "CompetitorB",
+                    "description": "Growing startup in this space",
+                    "threat": "medium",
+                },
             ],
             "opportunity_score": 7,
-            "key_insights":      [
+            "key_insights": [
                 "Market growing at 15% CAGR",
                 "No dominant player in enterprise segment",
                 "GDPR compliance is a key differentiator in EU",
             ],
-            "recommendation":    "invest",
+            "recommendation": "invest",
         }
     else:
-        # Default: Evaluator-style mock
         mock_data = {
-            "score":          6,
-            "summary":        f"[MOCK] Automated evaluation for '{title[:40]}'",
-            "strengths":      ["Innovative approach", "Market potential"],
-            "weaknesses":     ["Needs further research", "Resource requirements unclear"],
+            "score": 6,
+            "summary": f"[MOCK] Automated evaluation for '{title[:40]}'",
+            "strengths": ["Innovative approach", "Market potential"],
+            "weaknesses": [
+                "Needs further research",
+                "Resource requirements unclear",
+            ],
             "recommendation": "proceed",
         }
 
     mock_instance = output_schema.model_validate(mock_data)
-
     return mock_instance, LLMCallLog(
         provider="mock",
         model="mock-v1",
         latency_ms=0,
         status="success",
     )
-
-
-# ── Custom Exception ──────────────────────────────────────────
-
-class LLMAllProvidersFailed(Exception):
-    def __init__(self, errors: list[str]):
-        self.errors = errors
-        super().__init__(f"All LLM providers failed: {'; '.join(errors)}")

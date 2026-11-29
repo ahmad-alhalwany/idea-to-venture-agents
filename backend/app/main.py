@@ -57,6 +57,17 @@ async def lifespan(app: FastAPI):
     """
     print("✅ Idea-to-Venture API starting up...")
 
+    # LLM mode banner (never print API keys)
+    from app.llm.wrapper import configured_provider_chain, llm_mode
+
+    mode = llm_mode()
+    if mode == "mock":
+        print("LLM mode: MOCK")
+    else:
+        chain = configured_provider_chain()
+        arrow = " → ".join(chain) if chain else "(none configured)"
+        print(f"LLM mode: real, providers: {arrow}")
+
     # Schema migrations قبل أي graph/checkpointer
     # to_thread: alembic env يستخدم asyncio.run ولا يعمل داخل event loop قائم
     await asyncio.to_thread(run_migrations_to_head)

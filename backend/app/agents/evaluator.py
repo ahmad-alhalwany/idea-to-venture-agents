@@ -31,7 +31,7 @@ from app.agents.state import EvaluationOutput, EvaluatorState
 from app.db.session import RLSContext
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import EVALUATOR_SYSTEM, build_evaluator_prompt
-from app.llm.wrapper import LLMAllProvidersFailed, call_llm_mock, call_llm_structured
+from app.llm.wrapper import call_llm_structured
 from app.rag.retrieval import retrieve_for_idea
 
 
@@ -120,20 +120,13 @@ async def evaluate_idea_node(state: EvaluatorState) -> dict:
         similar_ideas=similar_payload,
         kb_excerpts=kb_payload,
     )
-    try:
-        result, log = await call_llm_structured(
-            system_prompt=EVALUATOR_SYSTEM,
-            user_prompt=user_prompt,
-            output_schema=EvaluationResult,
-            timeout_secs=30,
-        )
-    except LLMAllProvidersFailed as exc:
-        # كل الـ providers فشلت → نستخدم Mock في الـ development
-        print(f"⚠️  All providers failed, using mock. Errors: {exc.errors}")
-        result, log = await call_llm_mock(
-            output_schema=EvaluationResult,
-            title=state["title"],
-        )
+    result, log = await call_llm_structured(
+        system_prompt=EVALUATOR_SYSTEM,
+        user_prompt=user_prompt,
+        output_schema=EvaluationResult,
+        timeout_secs=45,
+        mock_title=state["title"],
+    )
 
     evaluation: EvaluationOutput = {
         **result.model_dump(),

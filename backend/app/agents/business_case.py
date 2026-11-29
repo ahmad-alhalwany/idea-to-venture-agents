@@ -17,7 +17,7 @@ from app.agents.state import BusinessCaseOutput, BusinessCaseState
 from app.db.session import RLSContext
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import BUSINESS_CASE_SYSTEM, build_business_case_prompt
-from app.llm.wrapper import LLMAllProvidersFailed, call_llm_mock, call_llm_structured
+from app.llm.wrapper import call_llm_structured
 from app.rag.retrieval import retrieve_for_idea
 
 
@@ -96,19 +96,13 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         kb_excerpts=kb_payload,
     )
 
-    try:
-        result, log = await call_llm_structured(
-            system_prompt=BUSINESS_CASE_SYSTEM,
-            user_prompt=user_prompt,
-            output_schema=BusinessCaseResult,
-            timeout_secs=45,
-        )
-    except LLMAllProvidersFailed as exc:
-        print(f"⚠️  Business Case agent: all providers failed, using mock. Errors: {exc.errors}")
-        result, log = await call_llm_mock(
-            output_schema=BusinessCaseResult,
-            title=state["title"],
-        )
+    result, log = await call_llm_structured(
+        system_prompt=BUSINESS_CASE_SYSTEM,
+        user_prompt=user_prompt,
+        output_schema=BusinessCaseResult,
+        timeout_secs=45,
+        mock_title=state["title"],
+    )
 
     data = result.model_dump()
     business_case: BusinessCaseOutput = {

@@ -39,6 +39,7 @@ from app.db.models import (
 )
 from app.db.pipeline_ops import advance_stage, bind_thread
 from app.db.session import AsyncSessionLocal, MigrationsSessionLocal, get_db_session
+from app.llm.wrapper import LLMAllProvidersFailed
 
 router = APIRouter(prefix="/ideas", tags=["runs"])
 
@@ -72,6 +73,21 @@ class StageCostBreakdown(BaseModel):
     providers:         list[str]
 
 
+class LlmCallRow(BaseModel):
+    id:            uuid.UUID
+    stage:         str
+    provider:      str
+    model:         str
+    status:        str
+    latency_ms:    int
+    tokens_in:     int
+    tokens_out:    int
+    cost_eur:      float
+    error_message: str | None = None
+    is_mock:       bool = False
+    called_at:     datetime | None = None
+
+
 class IdeaCostResponse(BaseModel):
     """تجميع llm_calls لفكرة واحدة — Priority #4 Operations."""
     idea_id:           uuid.UUID
@@ -81,6 +97,7 @@ class IdeaCostResponse(BaseModel):
     total_cost_eur:    float
     total_latency_ms:  int
     by_stage:          list[StageCostBreakdown]
+    calls:             list[LlmCallRow] = []
 
 
 class StageSnapshot(BaseModel):
@@ -271,6 +288,29 @@ async def _save_llm_call_log(log: dict) -> None:
         except Exception as e:
             await session.rollback()
             print(f"⚠️  Failed to save llm_call_log: {e}")
+
+
+async def _save_provider_failure_logs(
+    stage_run_id: uuid.UUID | None,
+    exc: BaseException,
+) -> None:
+    """Persist per-provider failure rows when the whole chain dies (no silent mock)."""
+    if not isinstance(exc, LLMAllProvidersFailed):
+        return
+    for log in exc.attempt_logs:
+        await _save_llm_call_log(
+            {
+                "stage_run_id": str(stage_run_id) if stage_run_id else None,
+                "provider": log.provider,
+                "model": log.model,
+                "tokens_in": log.tokens_in,
+                "tokens_out": log.tokens_out,
+                "cost_eur": log.cost_eur,
+                "latency_ms": log.latency_ms,
+                "status": log.status,
+                "error_message": log.error_message,
+            }
+        )
 
 
 async def _persist_agent_output(stage_run_id: uuid.UUID, agent_out: dict) -> None:
@@ -654,6 +694,7 @@ async def intake_stream(
                 yield sse("complete", intake_result=result.get("intake_result"))
 
         except Exception as exc:
+            await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
                 await _mark_stage_run_failed(stage_run_id, str(exc))
             yield sse("error", message=str(exc))
@@ -1390,6 +1431,7 @@ async def critic_stream(
                 yield sse("complete", critique=result.get("critique"))
 
         except Exception as exc:
+            await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
                 await _mark_stage_run_failed(stage_run_id, str(exc))
             yield sse("error", message=str(exc))
@@ -1560,6 +1602,7 @@ async def business_stream(
                 yield sse("complete", business_case=result.get("business_case"))
 
         except Exception as exc:
+            await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
                 await _mark_stage_run_failed(stage_run_id, str(exc))
             yield sse("error", message=str(exc))
@@ -1720,6 +1763,7 @@ async def market_stream(
                 yield sse("complete", market_analysis=result.get("market_analysis"))
 
         except Exception as exc:
+            await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
                 await _mark_stage_run_failed(stage_run_id, str(exc))
             yield sse("error", message=str(exc))
@@ -1870,6 +1914,7 @@ async def evaluate_stream(
                 yield sse("complete", evaluation=result.get("evaluation"))
 
         except Exception as exc:
+            await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
                 await _mark_stage_run_failed(stage_run_id, str(exc))
             yield sse("error", message=str(exc))
@@ -1931,13 +1976,17 @@ async def get_idea_costs(
                 total_cost_eur=0.0,
                 total_latency_ms=0,
                 by_stage=[],
+                calls=[],
             )
 
         calls = (await db.execute(
-            select(LlmCall).where(LlmCall.stage_run_id.in_(run_ids))
+            select(LlmCall)
+            .where(LlmCall.stage_run_id.in_(run_ids))
+            .order_by(LlmCall.called_at.asc())
         )).scalars().all()
 
     buckets: dict[str, dict] = {}
+    call_rows: list[LlmCallRow] = []
     for call in calls:
         stage = stage_by_run.get(call.stage_run_id, "unknown")
         b = buckets.setdefault(stage, {
@@ -1954,6 +2003,22 @@ async def get_idea_costs(
         b["cost_eur"] += float(call.cost_eur or 0)
         b["latency_ms_total"] += int(call.latency_ms or 0)
         b["providers"].add(call.provider)
+        call_rows.append(
+            LlmCallRow(
+                id=call.id,
+                stage=stage,
+                provider=call.provider,
+                model=call.model,
+                status=call.status,
+                latency_ms=int(call.latency_ms or 0),
+                tokens_in=int(call.tokens_in or 0),
+                tokens_out=int(call.tokens_out or 0),
+                cost_eur=float(call.cost_eur or 0),
+                error_message=call.error_message,
+                is_mock=(call.provider == "mock" or call.model == "mock-v1"),
+                called_at=call.called_at,
+            )
+        )
 
     by_stage = [
         StageCostBreakdown(
@@ -1976,6 +2041,7 @@ async def get_idea_costs(
         total_cost_eur=round(sum(s.cost_eur for s in by_stage), 6),
         total_latency_ms=sum(s.latency_ms_total for s in by_stage),
         by_stage=by_stage,
+        calls=call_rows,
     )
 
 
