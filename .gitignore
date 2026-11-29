@@ -1,0 +1,75 @@
+# ============================================================
+# Secrets & local env — NEVER commit
+# ============================================================
+.env
+.env.*
+!.env.example
+*.env.local
+*.pem
+*.key
+credentials.json
+**/secrets/
+**/service-account*.json
+
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg
+
+# Eval archives (local/CI artifacts) — keep folder via .gitkeep
+backend/tests/evals/results/*.json
+!backend/tests/evals/results/.gitkeep
+# Real-embedding retrieval reports (local) — optional commit of summaries only via notes
+backend/tests/evals/results/real/
+
+# Baselines ARE committed under tests/evals/baselines/
+
+# ============================================================
+# Node / Next.js
+# ============================================================
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# ============================================================
+# Docker / local volumes & dumps
+# ============================================================
+postgres_data/
+redis_data/
+**/pgdata/
+*.sql.gz
+*.dump
+
+# ============================================================
+# IDE / OS
+# ============================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ============================================================
+# Cursor / local agent noise (optional)
+# ============================================================
+.cursor/
+agent-transcripts/
