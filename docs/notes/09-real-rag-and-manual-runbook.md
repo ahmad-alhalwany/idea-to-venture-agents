@@ -4,22 +4,27 @@
 1. Hardened `.gitignore` (`.env`, secrets, `__pycache__`, `node_modules`, venv, docker volume dirs, eval result JSON).
 2. Installed/used **Ollama** + pulled **`nomic-embed-text`**.
 3. One-shot re-embed: `python -m app.rag.reembed` (ideas + KB with real vectors, L2-normalized, nomic task prefixes).
-4. Real retrieval report (separate from mock CI):
-   - `backend/tests/evals/results/real/retrieval_hit_at_3.json`
-   - **hit_rate@3 = 1.0** (2/2 fixture clusters; `mode=ollama_real`)
+4. Hardened retrieval eval (≥16 cases) + real Ollama report (separate from mock CI):
+   - Full dump (gitignored): `backend/tests/evals/results/real/retrieval_hit_at_3.json`
+   - Tracked summary: `docs/notes/retrieval-real-summary.md` (hit@1 / hit@3 / MRR / FP)
 5. Seeded demo users for UI walkthrough.
 6. Documented Groq + UI path Intake → venture_ready.
 
-## Real retrieval result (summary)
-| Metric | Value |
+## Real retrieval result (hardened suite)
+
+See **`docs/notes/retrieval-real-summary.md`** for the latest committed numbers (hit@1, hit@3, MRR, FP by type, misranks). Re-run `python -m tests.evals.run_retrieval_real` after Ollama is up to refresh both the local JSON and that summary.
+
+| Metric | Notes |
 |---|---|
 | Model | `nomic-embed-text` @ 768d |
 | Mode | `ollama_real` (no mock fallback) |
-| hit_rate@3 | **1.0** |
-| Solar cluster top-1 sim | ~0.93 |
-| Invoice cluster top-1 sim | ~0.93 |
+| Total cases | **16** (paraphrase 6 · cross_lingual 5 · same_domain_negative 5) |
+| FP definition | hard_neg outranks best relevant; OR pure-neg top-1 sim ≥ **0.72** |
 
-CI **stays on mock**: `pytest tests/evals/test_retrieval.py` uses `mock_embed` only. Do not point GitHub Actions at Ollama.
+### Threshold honesty (0.72)
+حد الـ **0.72** انختار على **نفس الـ 16 حالة** المستخدمة في التقرير (ما في held-out split). هيدا leakage بسيط مقبول للتمرين المحلي، بس **بنظام حقيقي لازم يتحدد الـ cutoff على بيانات منفصلة** (validation set) قبل ما نعتمده للـ production duplicate-flagging.
+
+CI **stays on mock**: `pytest tests/evals/test_retrieval.py` asserts paraphrase hit@3 only with `mock_embed`. Do not point GitHub Actions at Ollama. Workflow file unchanged.
 
 ## Commands — real embeddings
 ```powershell
@@ -76,12 +81,14 @@ cd backend
 7. Optional: after creating ideas, re-run `python -m app.rag.reembed` so similar-idea RAG uses real vectors.
 
 ## Interview line
-> "Locally I re-embedded with Ollama nomic-embed-text and measured hit@3=1.0 on real vectors in a separate report; CI still gates on deterministic mock embeddings so we don't depend on GPU/Ollama in GitHub Actions."
+> "I hardened retrieval eval to 16 cases with hit@1/hit@3/MRR and same-domain false positives on real nomic; I also documented that the 0.72 duplicate threshold was tuned on that same set so production would need a held-out cutoff — CI still gates only on deterministic mock paraphrase hit@3."
 
 ## Files
 - `.gitignore`
 - `backend/app/rag/reembed.py`, `embeddings.py` (normalize + nomic prefixes)
-- `backend/tests/evals/run_retrieval_real.py`
+- `backend/tests/evals/test_retrieval.py` (16 fixtures + hit@3 + FP helpers)
+- `backend/tests/evals/run_retrieval_real.py` (hit@1 / hit@3 / MRR + misrank print)
 - `backend/scripts/seed_demo_users.py`
-- `backend/tests/evals/results/real/retrieval_hit_at_3.json` (local artifact; gitignored under `results/`)
+- `backend/tests/evals/results/real/retrieval_hit_at_3.json` (local artifact; gitignored)
+- `docs/notes/retrieval-real-summary.md` (tracked numbers summary)
 - `docs/notes/09-real-rag-and-manual-runbook.md`
