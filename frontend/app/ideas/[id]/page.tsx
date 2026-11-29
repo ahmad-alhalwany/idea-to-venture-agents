@@ -392,10 +392,24 @@ function EvaluationPanel({
         </div>
       )}
 
-      {(evaluation.similar_idea_ids?.length ?? 0) > 0 && (
-        <p className="text-xs text-gray-500">
-          Similar ideas cited: {evaluation.similar_idea_ids!.join(", ")}
-        </p>
+      {(evaluation.similar_ideas?.length ?? evaluation.similar_idea_ids?.length ?? 0) > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-2">
+            Similar ideas ({evaluation.similar_ideas?.length ?? evaluation.similar_idea_ids!.length})
+          </p>
+          <ul className="space-y-1">
+            {(evaluation.similar_ideas && evaluation.similar_ideas.length > 0
+              ? evaluation.similar_ideas
+              : (evaluation.similar_idea_ids ?? []).map((id) => ({ id, title: id }))
+            ).map((s) => (
+              <li key={s.id} className="text-xs">
+                <Link href={`/ideas/${s.id}`} className="text-blue-600 hover:underline font-medium">
+                  {s.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -596,6 +610,19 @@ function MarketAnalysisPanel({
           ))}
         </ul>
       </div>
+
+      {(market.search_queries?.length ?? 0) > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-2">
+            Search queries
+          </p>
+          <ol className="list-decimal list-inside space-y-1">
+            {market.search_queries!.map((q, i) => (
+              <li key={i} className="text-xs text-gray-600 font-mono">{q}</li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       {/* Live web sources / citations */}
       {market.sources && market.sources.length > 0 && (

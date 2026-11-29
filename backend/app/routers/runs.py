@@ -1922,6 +1922,7 @@ async def market_stream(
                 "reviewer_feedback": (feedback.strip() if feedback else None),
                 "market_analysis":   None,
                 "llm_call_log":      None,
+                "llm_call_log_extra": None,
                 "human_decision":    None,
                 "human_comment":     None,
                 "error":             None,
@@ -1930,13 +1931,18 @@ async def market_stream(
 
             result = await graph.ainvoke(initial_state, config=config)
 
+            # search-queries call + analysis call (كلاهما عبر الـ wrapper)
+            if result.get("llm_call_log_extra"):
+                await _save_llm_call_log(result["llm_call_log_extra"])
             if result.get("llm_call_log"):
                 await _save_llm_call_log(result["llm_call_log"])
                 log = result["llm_call_log"]
                 yield sse("llm_complete",
                           provider=log["provider"],
                           model=log["model"],
-                          latency_ms=log["latency_ms"])
+                          latency_ms=log["latency_ms"],
+                          tokens_in=log.get("tokens_in", 0),
+                          tokens_out=log.get("tokens_out", 0))
 
             if result.get("market_analysis"):
                 await _persist_agent_output(stage_run_id, {"market_analysis": result["market_analysis"]})

@@ -260,9 +260,11 @@ async def call_llm_structured(
       LLMAllProvidersFailed (no silent mock).
     - Per provider: one parse/validation retry with a correction hint.
     """
-    if llm_mode() == "mock":
+    mode = llm_mode()
+    if mode == "mock":
         return await call_llm_mock(output_schema=output_schema, title=mock_title)
 
+    # Hard rule: real mode never returns mock — even if every provider dies.
     messages: list = [
         SystemMessage(content=system_prompt),
         HumanMessage(content=user_prompt),
@@ -271,7 +273,10 @@ async def call_llm_structured(
     providers = _get_providers()
     if not providers:
         raise LLMAllProvidersFailed(
-            ["no providers configured (set GROQ_API_KEY / GEMINI_API_KEY / OLLAMA_CHAT_MODEL)"],
+            [
+                "no providers configured (set GROQ_API_KEY / GEMINI_API_KEY / OLLAMA_CHAT_MODEL); "
+                f"llm_mode={mode} (refusing silent mock)"
+            ],
             attempt_logs=[],
         )
 
@@ -438,6 +443,13 @@ async def call_llm_mock(
             ],
             "viability_score": 7,
             "recommendation": "go",
+        }
+    elif "SearchQueries" in schema_name:
+        mock_data = {
+            "queries": [
+                f"OCR invoice automation ERP Europe competitors",
+                f"accounts payable document capture market",
+            ],
         }
     elif "Market" in schema_name:
         mock_data = {

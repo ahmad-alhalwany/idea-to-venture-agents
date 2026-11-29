@@ -141,6 +141,9 @@ async def evaluate_idea_node(state: EvaluatorState) -> dict:
     evaluation: EvaluationOutput = {
         **result.model_dump(),
         "similar_idea_ids": [s["id"] for s in similar_payload],
+        "similar_ideas": [
+            {"id": s["id"], "title": s["title"]} for s in similar_payload
+        ],
         "kb_sources": [f"{k['source']}#{k['chunk_index']}" for k in kb_payload],
     }
 

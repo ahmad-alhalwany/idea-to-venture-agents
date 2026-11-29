@@ -59,6 +59,11 @@ class CriterionScoreDict(TypedDict):
     reason: str
 
 
+class SimilarIdeaRef(TypedDict):
+    id: str
+    title: str
+
+
 class EvaluationOutput(TypedDict):
     """
     الناتج المنظَّم من LLM.
@@ -75,6 +80,7 @@ class EvaluationOutput(TypedDict):
     strategic_fit: CriterionScoreDict
     # RAG (يُحقَن بعد الاسترجاع — ليس بالضرورة من الـ LLM)
     similar_idea_ids: list[str]
+    similar_ideas: list[SimilarIdeaRef]
     kb_sources: list[str]
 
 
@@ -148,6 +154,7 @@ class MarketOutput(TypedDict):
     opportunity_score: 1-10 كم الفرصة كبيرة؟
     key_insights:      أهم الاستنتاجات (3-5 نقاط)
     recommendation:    "invest" | "monitor" | "avoid"
+    search_queries:    استعلامات الـ LLM قبل DuckDuckGo
     sources:           نتائج DuckDuckGo الفعلية (citations)
     """
     market_size:       str
@@ -155,12 +162,15 @@ class MarketOutput(TypedDict):
     opportunity_score: int
     key_insights:      list[str]
     recommendation:    str
+    search_queries:    list[str]
     sources:           list[SourceInfo]
 
 
 class MarketAnalysisState(TypedDict):
     """
     الـ state الكاملة للـ Market Analysis graph.
+
+    llm_call_log_extra: مكالمة توليد search queries (اختيارية)
 
     الفرق الجوهري عن EvaluatorState:
         يتضمن `evaluation` (نتيجة الـ agent السابق)
@@ -177,8 +187,9 @@ class MarketAnalysisState(TypedDict):
     reviewer_feedback: Optional[str]
 
     # Output من هذا الـ Agent
-    market_analysis: Optional[MarketOutput]
-    llm_call_log:    Optional[dict]
+    market_analysis:    Optional[MarketOutput]
+    llm_call_log:       Optional[dict]
+    llm_call_log_extra: Optional[dict]  # search-queries LLM call
 
     # Human approval gate (نفس الـ Pattern)
     human_decision: Optional[str]

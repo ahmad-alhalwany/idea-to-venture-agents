@@ -108,12 +108,16 @@ def build_evaluator_prompt(
 """
     if similar_ideas:
         lines = "\n".join(
-            f"  - id={s.get('id')} title={s.get('title')} similarity={s.get('similarity', 0):.3f}"
+            f"  - title={s.get('title')} (id={s.get('id')}) similarity={s.get('similarity', 0):.3f}"
             for s in similar_ideas
         )
         base += f"""
-**Similar past ideas (cite these IDs if relevant):**
+**Similar past ideas ({len(similar_ideas)} found — cite by TITLE if they influenced you; do not say 'none' when this list is non-empty):**
 {lines}
+"""
+    else:
+        base += """
+**Similar past ideas:** none retrieved for this idea.
 """
     if kb_excerpts:
         blocks = []
@@ -136,7 +140,7 @@ Revise your assessment taking this feedback into account.
     base += """
 Return:
 1. overall score (1-10)
-2. summary (2-3 sentences; cite similar idea IDs / KB sources when used)
+2. summary (2-3 sentences; cite similar ideas by TITLE and KB sources when used — never claim 'none' if a similar list was provided)
 3. strengths / weaknesses
 4. recommendation: 'proceed' or 'reject'
 5. feasibility, innovation, risk, strategic_fit — each {score, reason}
@@ -163,6 +167,36 @@ Scoring guidelines for opportunity_score:
 
 When you use a research snippet, mention its number like [1] or [2] inside key_insights.
 Always respond with valid JSON matching the required schema."""
+
+
+MARKET_SEARCH_QUERIES_SYSTEM = """You craft short web-search queries for market research on an employee idea.
+Return 2-3 focused queries covering: (1) the customer problem / use case,
+(2) the market or segment in Europe/DACH if relevant, (3) named competitors or product category.
+Do NOT use the idea title alone as a product brand query.
+Prefer plain descriptive phrases (e.g. "invoice OCR ERP automation Europe competitors").
+Always respond with valid JSON matching the required schema."""
+
+
+def build_market_search_queries_prompt(
+    title: str,
+    description: str,
+    reviewer_feedback: str | None = None,
+    evaluation_summary: str | None = None,
+) -> str:
+    feedback = ""
+    if reviewer_feedback and reviewer_feedback.strip():
+        feedback = f"\n**Reviewer feedback:**\n{reviewer_feedback.strip()}\n"
+    prior = ""
+    if evaluation_summary and evaluation_summary.strip():
+        prior = f"\n**Prior evaluation summary:**\n{evaluation_summary.strip()}\n"
+    return f"""Craft 2-3 web search queries for market research on this idea:
+
+**Title:** {title}
+
+**Description:** {description}
+{prior}{feedback}
+Return queries that find competitors, market context, and the underlying problem —
+not a search for the title as if it were an existing product name."""
 
 
 def build_market_prompt(

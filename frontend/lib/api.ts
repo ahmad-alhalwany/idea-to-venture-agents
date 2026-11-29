@@ -74,6 +74,11 @@ export interface CriterionScore {
   reason: string;
 }
 
+export interface SimilarIdeaRef {
+  id: string;
+  title: string;
+}
+
 export interface EvaluationOutput {
   score: number;
   summary: string;
@@ -85,6 +90,7 @@ export interface EvaluationOutput {
   risk?: CriterionScore;
   strategic_fit?: CriterionScore;
   similar_idea_ids?: string[];
+  similar_ideas?: SimilarIdeaRef[];
   kb_sources?: string[];
 }
 
@@ -106,6 +112,8 @@ export interface MarketOutput {
   opportunity_score: number;  // 1-10
   key_insights: string[];
   recommendation: "invest" | "monitor" | "avoid";
+  /** استعلامات البحث التي ولّدها الـ LLM قبل DuckDuckGo */
+  search_queries?: string[];
   /** نتائج DuckDuckGo الحقيقية — ليست من هلوسة LLM */
   sources?: MarketSource[];
 }
