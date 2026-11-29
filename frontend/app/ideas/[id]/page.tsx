@@ -369,6 +369,35 @@ function EvaluationPanel({
 
       <p className="text-sm text-gray-600 leading-relaxed">{evaluation.summary}</p>
 
+      {(evaluation.feasibility || evaluation.innovation || evaluation.risk || evaluation.strategic_fit) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {(
+            [
+              ["Feasibility", evaluation.feasibility],
+              ["Innovation", evaluation.innovation],
+              ["Risk", evaluation.risk],
+              ["Strategic fit", evaluation.strategic_fit],
+            ] as const
+          ).map(([label, crit]) =>
+            crit ? (
+              <div key={label} className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{label}</span>
+                  <span className="text-sm font-bold text-gray-900">{crit.score}/10</span>
+                </div>
+                <p className="text-xs text-gray-600 leading-relaxed">{crit.reason}</p>
+              </div>
+            ) : null
+          )}
+        </div>
+      )}
+
+      {(evaluation.similar_idea_ids?.length ?? 0) > 0 && (
+        <p className="text-xs text-gray-500">
+          Similar ideas cited: {evaluation.similar_idea_ids!.join(", ")}
+        </p>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <div className="flex items-center gap-1.5 mb-2">

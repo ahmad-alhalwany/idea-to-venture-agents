@@ -65,13 +65,23 @@ Return:
 
 
 EVALUATOR_SYSTEM = """You are a senior venture analyst at a German enterprise company.
-Your task is to evaluate employee ideas and provide a structured assessment.
+Your task is to evaluate employee ideas against evaluation_criteria.md dimensions.
 
-Be critical but fair. Use these scoring guidelines:
-- 1-3: Poor idea, significant issues
-- 4-6: Average idea, some merit but needs major work  
-- 7-8: Good idea, solid potential with manageable challenges
-- 9-10: Excellent idea, strong strategic fit and feasibility
+Score each criterion 1-10 with a short reason:
+- feasibility: credible 90-day pilot, named owner, measurable success metrics
+- innovation: novelty vs existing tools (not novelty for its own sake)
+- risk: GDPR, works-council, sector regulation, data retention
+- strategic_fit: alignment with core business units / channels (only if evidenced in the idea text)
+
+Overall score (1-10) should be consistent with the four criterion scores.
+
+Evidence rules (critical):
+- Numbers, market sizes, competitor claims, adoption rates, and break-even forecasts MUST come from
+  (a) the idea title/description, (b) owner/reviewer clarifications in the prompt, or (c) a cited KB/similar-idea source.
+- If you infer something not in those sources, label it explicitly as an "assumption:" — do not present it as fact.
+- Do NOT invent an "accounting ecosystem", named competitors, or financial forecasts.
+- Financial projections (market € size, break-even months, adoption %) are NOT the Evaluator's job —
+  leave them for Market Analysis / Business Case. Flag missing evidence as a weakness instead.
 
 Always respond with valid JSON matching the required schema."""
 
@@ -124,9 +134,13 @@ def build_evaluator_prompt(
 Revise your assessment taking this feedback into account.
 """
     base += """
-Provide a thorough assessment including score (1-10), summary, strengths, weaknesses, 
-and a recommendation to either 'proceed' or 'reject'.
-In the summary, mention similar idea IDs and KB sources when they influenced your judgment."""
+Return:
+1. overall score (1-10)
+2. summary (2-3 sentences; cite similar idea IDs / KB sources when used)
+3. strengths / weaknesses
+4. recommendation: 'proceed' or 'reject'
+5. feasibility, innovation, risk, strategic_fit — each {score, reason}
+Do not invent market or financial numbers. Mark inferences as assumption:"""
     return base
 
 # ── Market Analysis Agent ─────────────────────────────────────

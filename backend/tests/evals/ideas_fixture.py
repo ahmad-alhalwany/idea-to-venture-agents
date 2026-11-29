@@ -176,6 +176,20 @@ EVAL_IDEAS: list[EvalIdea] = [
         min_score=6,
         max_score=9,
     ),
+
+    # Sparse idea — no market €, adoption %, or break-even. Used to catch fabricated claims.
+    EvalIdea(
+        id="eval-011-sparse",
+        title="Shared equipment booking calendar for lab teams",
+        description=(
+            "A simple shared calendar so lab teams can reserve shared measurement "
+            "equipment and avoid double-booking. Integrates with the existing Outlook "
+            "calendar. No market size, competitor list, or financial forecast is provided."
+        ),
+        category="medium",
+        min_score=4,
+        max_score=8,
+    ),
 ]
 
 # للوصول السريع بالـ ID

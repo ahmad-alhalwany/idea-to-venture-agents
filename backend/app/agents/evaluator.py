@@ -37,6 +37,12 @@ from app.rag.retrieval import retrieve_for_idea
 
 # ── Pydantic Schema for Structured Output ────────────────────
 
+class CriterionScore(BaseModel):
+    """Score + reason for one evaluation_criteria.md dimension."""
+    score:  int = Field(..., ge=1, le=10, description="Criterion score 1-10")
+    reason: str = Field(..., description="Short justification grounded in the idea text")
+
+
 class EvaluationResult(BaseModel):
     """
     نستخدم Pydantic هنا (وليس TypedDict) لأن:
@@ -44,12 +50,16 @@ class EvaluationResult(BaseModel):
     - Field() يضيف descriptions تساعد الـ LLM على الفهم
     - Validation تلقائية (score بين 1-10)
     """
-    score:          int         = Field(..., ge=1, le=10, description="Score from 1 to 10")
+    score:          int         = Field(..., ge=1, le=10, description="Overall score 1-10")
     summary:        str         = Field(..., description="2-3 sentence evaluation summary")
     strengths:      list[str]   = Field(..., description="List of key strengths")
     weaknesses:     list[str]   = Field(..., description="List of key weaknesses")
     recommendation: str         = Field(..., pattern="^(proceed|reject)$",
                                         description="Either 'proceed' or 'reject'")
+    feasibility:    CriterionScore = Field(..., description="Feasibility / 90-day pilot path")
+    innovation:     CriterionScore = Field(..., description="Innovation vs existing solutions")
+    risk:           CriterionScore = Field(..., description="Risk & compliance (GDPR, works-council)")
+    strategic_fit:  CriterionScore = Field(..., description="Strategic fit with core business")
 
 
 # ── Node 1: Evaluate Idea (Real LLM + Fallback) ───────────────

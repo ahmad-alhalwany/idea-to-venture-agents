@@ -54,16 +54,25 @@ class IntakeState(TypedDict):
     langfuse_trace_id: Optional[str]
 
 
+class CriterionScoreDict(TypedDict):
+    score: int
+    reason: str
+
+
 class EvaluationOutput(TypedDict):
     """
     الناتج المنظَّم من LLM.
     نستخدم Pydantic مع LLM لاحقاً — هنا TypedDict لأنه داخل state.
     """
-    score: int               # 1-10: كم هذه الفكرة واعدة؟
+    score: int               # 1-10 overall
     summary: str             # ملخص التقييم بجملة أو جملتين
     strengths: list[str]     # نقاط القوة
     weaknesses: list[str]    # نقاط الضعف
     recommendation: str      # "proceed" أو "reject"
+    feasibility: CriterionScoreDict
+    innovation: CriterionScoreDict
+    risk: CriterionScoreDict
+    strategic_fit: CriterionScoreDict
     # RAG (يُحقَن بعد الاسترجاع — ليس بالضرورة من الـ LLM)
     similar_idea_ids: list[str]
     kb_sources: list[str]

@@ -69,12 +69,23 @@ export interface IntakeOutput {
   still_incomplete?: boolean;
 }
 
+export interface CriterionScore {
+  score: number;
+  reason: string;
+}
+
 export interface EvaluationOutput {
   score: number;
   summary: string;
   strengths: string[];
   weaknesses: string[];
   recommendation: "proceed" | "reject";
+  feasibility?: CriterionScore;
+  innovation?: CriterionScore;
+  risk?: CriterionScore;
+  strategic_fit?: CriterionScore;
+  similar_idea_ids?: string[];
+  kb_sources?: string[];
 }
 
 export interface CompetitorInfo {

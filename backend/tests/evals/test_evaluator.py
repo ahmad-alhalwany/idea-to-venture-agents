@@ -127,6 +127,17 @@ async def test_schema_summary_meaningful(idea: EvalIdea):
     )
 
 
+@pytest.mark.eval
+@pytest.mark.parametrize("idea", EVAL_IDEAS, ids=[i.id for i in EVAL_IDEAS])
+async def test_schema_criterion_scores_present(idea: EvalIdea):
+    """كل معيار من evaluation_criteria يجب أن يملك score + reason."""
+    result = await evaluate_idea(idea)
+    for name in ("feasibility", "innovation", "risk", "strategic_fit"):
+        crit = getattr(result, name)
+        assert 1 <= crit.score <= 10, f"{name}.score out of range"
+        assert isinstance(crit.reason, str) and len(crit.reason) > 5
+
+
 # ── Quality Tests (تعمل مع real LLM فقط) ────────────────────
 
 @pytest.mark.eval
@@ -184,6 +195,36 @@ async def test_quality_relative_ordering():
         f"> weak idea score ({weak_result.score}).\n"
         f"Strong: {strong_result.summary[:80]}\n"
         f"Weak:   {weak_result.summary[:80]}"
+    )
+
+
+@pytest.mark.eval
+@requires_real_llm
+async def test_quality_no_fabricated_numbers_on_sparse_idea():
+    """
+    فكرة بدون أرقام سوق/مالية: المخرجات يجب ألا تخترع € / % / break-even
+    إلا إذا وُسِمت صراحةً كـ assumption.
+    """
+    from app.agents.eval_claims import unsupported_numeric_claims
+
+    idea = EVAL_IDEAS_BY_ID["eval-011-sparse"]
+    result = await evaluate_idea(idea)
+    blob = " ".join(
+        [
+            result.summary,
+            " ".join(result.strengths),
+            " ".join(result.weaknesses),
+            result.feasibility.reason,
+            result.innovation.reason,
+            result.risk.reason,
+            result.strategic_fit.reason,
+        ]
+    )
+    source = f"{idea.title}\n{idea.description}"
+    bad = unsupported_numeric_claims(blob, source_text=source)
+    assert bad == [], (
+        f"Fabricated numeric claims not grounded in input (and not marked assumption): {bad}\n"
+        f"Summary: {result.summary}"
     )
 
 

@@ -33,13 +33,17 @@ See **`docs/notes/retrieval-real-summary.md`** for the latest committed numbers 
 
 CI **stays on mock**: `pytest tests/evals/test_retrieval.py` asserts paraphrase hit@3 only with `mock_embed`. Do not point GitHub Actions at Ollama. Workflow file unchanged.
 
-## Commands — real embeddings
+## Commands — real embeddings + chat fallback
 ```powershell
 # PATH (Windows install location)
 $env:Path = "$env:LOCALAPPDATA\Programs\Ollama;" + $env:Path
 
-# Ensure model
+# REQUIRED before local run — embeddings + chat fallback (Groq → Gemini → Ollama)
 ollama pull nomic-embed-text
+ollama pull llama3.2
+
+# .env must set:
+#   OLLAMA_CHAT_MODEL=llama3.2
 
 cd backend
 .\.venv\Scripts\python.exe -m app.rag.reembed
@@ -63,6 +67,16 @@ cd backend
 |---|---|---|
 | owner | `owner@demo.local` | `DemoPass123!` |
 | reviewer | `reviewer@demo.local` | `DemoPass123!` |
+
+## Demo reset (before recording)
+Wipes ideas/runs/approvals/llm_calls and seeds **realistic** demo ideas only
+(invoice OCR, predictive maintenance, IT ticket decoy, … — no "Pipeline refresh test idea"):
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m scripts.reset_demo_db
+# offline embeddings:
+.\.venv\Scripts\python.exe -m scripts.reset_demo_db --mock-embed
+```
 
 ## Run stack with real Groq
 1. Put a real key in `.env` (never commit):
