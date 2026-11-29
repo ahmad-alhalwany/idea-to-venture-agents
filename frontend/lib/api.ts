@@ -1,0 +1,288 @@
+/**
+ * API Client — يتصل بـ FastAPI backend
+ *
+ * كل الـ requests تمر من هنا:
+ * - يُضيف JWT token تلقائياً
+ * - يُحوّل HTTP errors إلى exceptions
+ * - نقطة مركزية لتغيير الـ base URL
+ */
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("access_token");
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail ?? "Request failed");
+  }
+  // 204 No Content
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+// ── Types ──────────────────────────────────────────────────────
+
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "owner" | "reviewer" | "admin";
+}
+
+export interface Idea {
+  id: string;
+  owner_id: string;
+  title: string;
+  description: string;
+  current_stage: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IdeaListResponse {
+  items: Idea[];
+  total: number;
+}
+
+export interface IntakeOutput {
+  is_complete: boolean;
+  clarifying_questions: string[];
+  missing_aspects: string[];
+  readiness_notes: string;
+  recommendation: "ready" | "needs_clarification";
+}
+
+export interface EvaluationOutput {
+  score: number;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+  recommendation: "proceed" | "reject";
+}
+
+export interface CompetitorInfo {
+  name: string;
+  description: string;
+  threat: "low" | "medium" | "high";
+}
+
+export interface MarketSource {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+export interface MarketOutput {
+  market_size: string;
+  top_competitors: CompetitorInfo[];
+  opportunity_score: number;  // 1-10
+  key_insights: string[];
+  recommendation: "invest" | "monitor" | "avoid";
+  /** نتائج DuckDuckGo الحقيقية — ليست من هلوسة LLM */
+  sources?: MarketSource[];
+}
+
+export interface BusinessCaseOutput {
+  estimated_cost_eur: string;
+  estimated_revenue_yr1: string;
+  break_even_months: number;
+  key_assumptions: string[];
+  risk_factors: string[];
+  viability_score: number;
+  recommendation: "go" | "hold" | "no_go";
+}
+
+export interface CriticOutput {
+  overall_risk: "low" | "medium" | "high";
+  weaknesses: string[];
+  contradictions: string[];
+  missing_info: string[];
+  confidence_in_pipeline: number;
+  recommendation: "advance" | "revise" | "kill";
+}
+
+export interface RunResponse {
+  stage_run_id: string;
+  thread_id: string;
+  status: "awaiting_approval" | "approved" | "rejected" | "edited" | "completed";
+  intake_result: IntakeOutput | null;
+  evaluation: EvaluationOutput | null;
+  market_analysis: MarketOutput | null;
+  business_case: BusinessCaseOutput | null;
+  critique: CriticOutput | null;
+  message: string;
+}
+
+// ── Auth ───────────────────────────────────────────────────────
+
+export async function login(email: string, password: string): Promise<string> {
+  // OAuth2 form data
+  const form = new URLSearchParams();
+  form.append("username", email);
+  form.append("password", password);
+
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? "Login failed");
+  }
+  const data = await res.json();
+  return data.access_token;
+}
+
+export const getMe = (): Promise<User> => request<User>("/auth/me");
+
+// ── Ideas ──────────────────────────────────────────────────────
+
+export const listIdeas = (skip = 0, limit = 20): Promise<IdeaListResponse> =>
+  request<IdeaListResponse>(`/ideas?skip=${skip}&limit=${limit}`);
+
+export const getIdea = (id: string): Promise<Idea> =>
+  request<Idea>(`/ideas/${id}`);
+
+export const createIdea = (body: { title: string; description: string }): Promise<Idea> =>
+  request<Idea>("/ideas", { method: "POST", body: JSON.stringify(body) });
+
+export interface StageCostBreakdown {
+  stage: string;
+  calls: number;
+  tokens_in: number;
+  tokens_out: number;
+  cost_eur: number;
+  latency_ms_total: number;
+  providers: string[];
+}
+
+export interface IdeaCostResponse {
+  idea_id: string;
+  total_calls: number;
+  total_tokens_in: number;
+  total_tokens_out: number;
+  total_cost_eur: number;
+  total_latency_ms: number;
+  by_stage: StageCostBreakdown[];
+}
+
+export const getIdeaCosts = (id: string): Promise<IdeaCostResponse> =>
+  request<IdeaCostResponse>(`/ideas/${id}/costs`);
+
+export interface StageSnapshot {
+  stage: string;
+  status: string;
+  run_number: number;
+  stage_run_id: string;
+  output: Record<string, unknown> | null;
+  error_message: string | null;
+}
+
+export interface PipelineResponse {
+  idea_id: string;
+  current_stage: string;
+  stages: StageSnapshot[];
+  intake_result: IntakeOutput | null;
+  evaluation: EvaluationOutput | null;
+  market_analysis: MarketOutput | null;
+  business_case: BusinessCaseOutput | null;
+  critique: CriticOutput | null;
+  awaiting_stage: string | null;
+  failed_stage: string | null;
+  failed_error: string | null;
+}
+
+export const getIdeaPipeline = (id: string): Promise<PipelineResponse> =>
+  request<PipelineResponse>(`/ideas/${id}/pipeline`);
+
+export interface ApprovalHistoryItem {
+  id: string;
+  stage: string;
+  run_number: number;
+  decision: string;
+  comment: string | null;
+  edit_payload: Record<string, unknown> | null;
+  decided_by_email: string | null;
+  decided_by_name: string | null;
+  decided_at: string;
+}
+
+export interface ApprovalHistoryResponse {
+  idea_id: string;
+  approvals: ApprovalHistoryItem[];
+}
+
+export const getIdeaApprovals = (id: string): Promise<ApprovalHistoryResponse> =>
+  request<ApprovalHistoryResponse>(`/ideas/${id}/approvals`);
+
+// ── Agent Runs ─────────────────────────────────────────────────
+
+export const startEvaluation = (ideaId: string): Promise<RunResponse> =>
+  request<RunResponse>(`/ideas/${ideaId}/evaluate`, { method: "POST" });
+
+export const submitDecision = (
+  ideaId: string,
+  decision: "approved" | "rejected" | "edited",
+  comment = ""
+): Promise<RunResponse> =>
+  request<RunResponse>(`/ideas/${ideaId}/decide`, {
+    method: "POST",
+    body: JSON.stringify({ decision, comment }),
+  });
+
+export const submitIntakeDecision = (
+  ideaId: string,
+  decision: "approved" | "rejected" | "edited",
+  comment = ""
+): Promise<RunResponse> =>
+  request<RunResponse>(`/ideas/${ideaId}/intake-decide`, {
+    method: "POST",
+    body: JSON.stringify({ decision, comment }),
+  });
+
+export const submitMarketDecision = (
+  ideaId: string,
+  decision: "approved" | "rejected" | "edited",
+  comment = ""
+): Promise<RunResponse> =>
+  request<RunResponse>(`/ideas/${ideaId}/market-decide`, {
+    method: "POST",
+    body: JSON.stringify({ decision, comment }),
+  });
+
+export const submitBusinessDecision = (
+  ideaId: string,
+  decision: "approved" | "rejected" | "edited",
+  comment = ""
+): Promise<RunResponse> =>
+  request<RunResponse>(`/ideas/${ideaId}/business-decide`, {
+    method: "POST",
+    body: JSON.stringify({ decision, comment }),
+  });
+
+export const submitCriticDecision = (
+  ideaId: string,
+  decision: "approved" | "rejected" | "edited",
+  comment = ""
+): Promise<RunResponse> =>
+  request<RunResponse>(`/ideas/${ideaId}/critic-decide`, {
+    method: "POST",
+    body: JSON.stringify({ decision, comment }),
+  });

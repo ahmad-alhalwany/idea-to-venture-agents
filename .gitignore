@@ -29,8 +29,10 @@ build/
 .coverage
 htmlcov/
 *.egg
+*.log
 
 # Eval archives (local/CI artifacts) — keep folder via .gitkeep
+
 backend/tests/evals/results/*.json
 !backend/tests/evals/results/.gitkeep
 # Real-embedding retrieval reports (local) — optional commit of summaries only via notes
