@@ -3,24 +3,25 @@ LLM Wrapper — Provider Fallback + Structured Output + Logging
 ==============================================================
 
 Priority #4 (Operations):
-    - Timeouts per provider
+    - Per-provider timeouts (Groq short, Ollama long)
     - Fallback: Groq → Gemini → Ollama (real mode only)
     - Mock ONLY when LLM_MODE=mock (explicit) — never as silent fallback
-    - Logging: every attempt can be persisted via LLMCallLog
-    - Groq gpt-oss: prefer json_schema (avoids functions. tool-name bug)
-    - One parse/validation retry per provider before falling through
+    - Logging: every attempt can be persisted via LLMCallLog (incl. finish_reason)
+    - Groq: prefer json_mode/json_schema; raise max_tokens for long schemas
+    - One parse/validation retry per provider with the exact ValidationError
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from dataclasses import dataclass
 from typing import Any, Type, TypeVar
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
 from app.llm.pricing import estimate_cost_eur, extract_token_usage
@@ -43,6 +44,24 @@ class LLMCallLog:
     tokens_out: int = 0
     cost_eur: float = 0.0
     error_message: str | None = None
+    finish_reason: str | None = None
+
+
+class StructuredOutputError(ValueError):
+    """Parse/validation failure with raw text + finish_reason for ops logs."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        raw_text: str | None = None,
+        finish_reason: str | None = None,
+        validation_error: str | None = None,
+    ):
+        super().__init__(message)
+        self.raw_text = raw_text
+        self.finish_reason = finish_reason
+        self.validation_error = validation_error
 
 
 class LLMAllProvidersFailed(Exception):
@@ -50,6 +69,33 @@ class LLMAllProvidersFailed(Exception):
         self.errors = errors
         self.attempt_logs = attempt_logs or []
         super().__init__(f"All LLM providers failed: {'; '.join(errors)}")
+
+    def user_message(self) -> str:
+        """Short per-provider reasons for the UI; full detail stays in logs/DB."""
+        if not self.attempt_logs:
+            return str(self)
+        lines = ["All LLM providers failed:"]
+        for log in self.attempt_logs:
+            lines.append(f"• {log.provider}: {_brief_provider_reason(log)}")
+        return "\n".join(lines)
+
+
+def _brief_provider_reason(log: LLMCallLog) -> str:
+    if log.status == "timeout":
+        return f"timed out ({log.latency_ms}ms)"
+    err = (log.error_message or "").lower()
+    fr = (log.finish_reason or "").lower()
+    if fr == "length" or "truncated" in err or "finish_reason=length" in err:
+        return "response truncated (hit max tokens)"
+    if "validation" in err or "failed to parse" in err or "missing" in err:
+        return "output did not match schema"
+    if log.error_message:
+        # keep UI short — strip class prefixes
+        msg = log.error_message
+        if ": " in msg:
+            msg = msg.split(": ", 1)[-1]
+        return msg[:140]
+    return log.status
 
 
 def llm_mode() -> str:
@@ -68,6 +114,16 @@ def configured_provider_chain() -> list[str]:
     if (s.ollama_chat_model or "").strip():
         names.append("ollama")
     return names
+
+
+def provider_timeout_secs(provider_name: str) -> int:
+    s = get_settings()
+    mapping = {
+        "groq": s.llm_timeout_groq,
+        "gemini": s.llm_timeout_gemini,
+        "ollama": s.llm_timeout_ollama,
+    }
+    return int(mapping.get(provider_name, 45))
 
 
 def _structured_method_kwargs(provider_name: str, model_name: str) -> dict[str, Any]:
@@ -93,10 +149,11 @@ def _structured_method_kwargs(provider_name: str, model_name: str) -> dict[str, 
     return {}
 
 
-def _get_providers() -> list[tuple[str, BaseChatModel, str]]:
+def _get_providers(*, max_tokens: int | None = None) -> list[tuple[str, BaseChatModel, str]]:
     """Build live provider list from current settings (not import-time snapshot)."""
     s = get_settings()
     providers: list[tuple[str, BaseChatModel, str]] = []
+    groq_tokens = max_tokens if max_tokens is not None else s.llm_max_tokens_groq
 
     if s.groq_api_key:
         try:
@@ -111,6 +168,7 @@ def _get_providers() -> list[tuple[str, BaseChatModel, str]]:
                         model=model,
                         temperature=0,
                         max_retries=0,
+                        max_tokens=groq_tokens,
                     ),
                     model,
                 )
@@ -123,14 +181,17 @@ def _get_providers() -> list[tuple[str, BaseChatModel, str]]:
             from langchain_google_genai import ChatGoogleGenerativeAI
 
             model = (s.gemini_model or "gemini-1.5-flash").strip()
+            kwargs: dict[str, Any] = {
+                "google_api_key": s.gemini_api_key,
+                "model": model,
+                "temperature": 0,
+            }
+            if max_tokens is not None:
+                kwargs["max_output_tokens"] = max_tokens
             providers.append(
                 (
                     "gemini",
-                    ChatGoogleGenerativeAI(
-                        google_api_key=s.gemini_api_key,
-                        model=model,
-                        temperature=0,
-                    ),
+                    ChatGoogleGenerativeAI(**kwargs),
                     model,
                 )
             )
@@ -142,14 +203,17 @@ def _get_providers() -> list[tuple[str, BaseChatModel, str]]:
         try:
             from langchain_ollama import ChatOllama
 
+            kwargs: dict[str, Any] = {
+                "base_url": s.ollama_base_url,
+                "model": ollama_model,
+                "temperature": 0,
+            }
+            if max_tokens is not None:
+                kwargs["num_predict"] = max_tokens
             providers.append(
                 (
                     "ollama",
-                    ChatOllama(
-                        base_url=s.ollama_base_url,
-                        model=ollama_model,
-                        temperature=0,
-                    ),
+                    ChatOllama(**kwargs),
                     ollama_model,
                 )
             )
@@ -159,28 +223,98 @@ def _get_providers() -> list[tuple[str, BaseChatModel, str]]:
     return providers
 
 
+def _raw_message_text(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    content = getattr(raw, "content", None)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text") or ""))
+        return "".join(parts) or None
+    return None
+
+
+def _extract_finish_reason(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    meta = getattr(raw, "response_metadata", None) or {}
+    if isinstance(meta, dict):
+        for key in ("finish_reason", "stop_reason", "done_reason"):
+            val = meta.get(key)
+            if val:
+                return str(val)
+    additional = getattr(raw, "additional_kwargs", None) or {}
+    if isinstance(additional, dict) and additional.get("finish_reason"):
+        return str(additional["finish_reason"])
+    return None
+
+
+def _schema_field_hint(output_schema: Type[BaseModel]) -> str:
+    fields = list(output_schema.model_fields.keys())
+    return ", ".join(fields)
+
+
+def _validate_dict_or_raise(
+    data: Any,
+    output_schema: Type[T],
+    *,
+    raw_text: str | None,
+    finish_reason: str | None,
+) -> T:
+    try:
+        return output_schema.model_validate(data)
+    except ValidationError as ve:
+        truncated = (
+            finish_reason == "length"
+            or (raw_text is not None and not str(raw_text).rstrip().endswith("}"))
+        )
+        detail = ve.errors(include_url=False)
+        raise StructuredOutputError(
+            f"Failed to parse {output_schema.__name__}: {ve.error_count()} validation error(s)"
+            + ("; finish_reason=length (truncated?)" if truncated else ""),
+            raw_text=raw_text,
+            finish_reason=finish_reason or ("length" if truncated else None),
+            validation_error=json.dumps(detail, default=str)[:2000],
+        ) from ve
+
+
 def _parse_structured_payload(
     payload: Any,
     output_schema: Type[T],
-) -> tuple[T, int, int]:
+) -> tuple[T, int, int, str | None]:
     """
     Unpack include_raw payload; repair functions.* tool names; validate schema.
-    Returns (parsed_model, tokens_in, tokens_out).
+    Returns (parsed_model, tokens_in, tokens_out, finish_reason).
     """
     if not isinstance(payload, dict):
         if isinstance(payload, output_schema):
-            return payload, 0, 0
-        return output_schema.model_validate(payload), 0, 0
+            return payload, 0, 0, None
+        model = output_schema.model_validate(payload)
+        return model, 0, 0, None
 
     raw = payload.get("raw")
     parsed = payload.get("parsed")
     parsing_error = payload.get("parsing_error")
+    finish_reason = _extract_finish_reason(raw)
+    raw_text = _raw_message_text(raw)
+    tokens_in, tokens_out = extract_token_usage(raw)
 
     if parsed is not None:
-        tokens_in, tokens_out = extract_token_usage(raw)
         if isinstance(parsed, output_schema):
-            return parsed, tokens_in, tokens_out
-        return output_schema.model_validate(parsed), tokens_in, tokens_out
+            return parsed, tokens_in, tokens_out, finish_reason
+        model = _validate_dict_or_raise(
+            parsed if not isinstance(parsed, BaseModel) else parsed.model_dump(),
+            output_schema,
+            raw_text=raw_text or str(parsed)[:4000],
+            finish_reason=finish_reason,
+        )
+        return model, tokens_in, tokens_out, finish_reason
 
     # Parser failed — often Unknown tool type: 'functions.X'
     if raw is not None:
@@ -190,10 +324,14 @@ def _parse_structured_payload(
             args = tc.get("args") if isinstance(tc, dict) else getattr(tc, "args", None)
             name = tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", "")
             if args is not None and normalize_tool_call_name(str(name or "")) == output_schema.__name__:
-                tokens_in, tokens_out = extract_token_usage(raw)
-                return output_schema.model_validate(args), tokens_in, tokens_out
+                model = _validate_dict_or_raise(
+                    args,
+                    output_schema,
+                    raw_text=raw_text or json.dumps(args, default=str)[:4000],
+                    finish_reason=finish_reason,
+                )
+                return model, tokens_in, tokens_out, finish_reason
 
-        # additional_kwargs function arguments (OpenAI shape)
         additional = getattr(repaired, "additional_kwargs", None) or {}
         for tc in additional.get("tool_calls") or []:
             if not isinstance(tc, dict):
@@ -202,15 +340,45 @@ def _parse_structured_payload(
             fname = normalize_tool_call_name(str(fn.get("name") or tc.get("name") or ""))
             if fname != output_schema.__name__:
                 continue
-            import json
-
             raw_args = fn.get("arguments") or "{}"
             data = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-            tokens_in, tokens_out = extract_token_usage(raw)
-            return output_schema.model_validate(data), tokens_in, tokens_out
+            model = _validate_dict_or_raise(
+                data,
+                output_schema,
+                raw_text=raw_text or (raw_args if isinstance(raw_args, str) else None),
+                finish_reason=finish_reason,
+            )
+            return model, tokens_in, tokens_out, finish_reason
+
+        # json_mode: content is a JSON string (possibly truncated / wrong keys)
+        if raw_text:
+            try:
+                data = json.loads(raw_text)
+            except json.JSONDecodeError as je:
+                truncated = finish_reason == "length" or not raw_text.rstrip().endswith("}")
+                raise StructuredOutputError(
+                    f"Failed to parse {output_schema.__name__} from completion "
+                    f"(JSON decode: {je.msg})"
+                    + ("; finish_reason=length (truncated)" if truncated else ""),
+                    raw_text=raw_text[:4000],
+                    finish_reason=finish_reason or ("length" if truncated else None),
+                    validation_error=str(je),
+                ) from je
+            model = _validate_dict_or_raise(
+                data,
+                output_schema,
+                raw_text=raw_text[:4000],
+                finish_reason=finish_reason,
+            )
+            return model, tokens_in, tokens_out, finish_reason
 
     err = parsing_error or "structured output parse failed"
-    raise ValueError(str(err))
+    raise StructuredOutputError(
+        f"Failed to parse {output_schema.__name__} from completion {str(err)[:300]}",
+        raw_text=raw_text[:4000] if raw_text else None,
+        finish_reason=finish_reason,
+        validation_error=str(err)[:2000],
+    )
 
 
 async def _ainvoke_structured(
@@ -220,7 +388,7 @@ async def _ainvoke_structured(
     messages: list,
     output_schema: Type[T],
     timeout_secs: int,
-) -> tuple[T, int, int]:
+) -> tuple[T, int, int, str | None]:
     method_kwargs = _structured_method_kwargs(provider_name, model_name)
     try:
         structured_llm = llm.with_structured_output(
@@ -229,7 +397,6 @@ async def _ainvoke_structured(
             **method_kwargs,
         )
     except TypeError:
-        # Older bindings may reject strict= / unknown method — degrade gracefully
         method_kwargs.pop("strict", None)
         if method_kwargs.get("method") == "json_schema":
             method_kwargs["method"] = "json_mode"
@@ -245,6 +412,40 @@ async def _ainvoke_structured(
     return _parse_structured_payload(payload, output_schema)
 
 
+def _correction_hint(exc: BaseException, output_schema: Type[BaseModel]) -> str:
+    fields = _schema_field_hint(output_schema)
+    parts = [
+        f"Your previous structured output failed validation for {output_schema.__name__}.",
+        f"Required top-level fields exactly: {fields}.",
+        "Do not rename fields (e.g. use market_size not market_size_estimate).",
+        "Keep string values short so the JSON is complete (no truncation).",
+        "Do not prefix tool/function names with 'functions.'.",
+        "Return valid JSON only.",
+    ]
+    if isinstance(exc, StructuredOutputError):
+        if exc.validation_error:
+            parts.append(f"Validation detail: {exc.validation_error[:800]}")
+        if exc.finish_reason:
+            parts.append(f"finish_reason={exc.finish_reason}")
+        if exc.raw_text:
+            parts.append(f"Previous raw (truncated): {exc.raw_text[:600]}")
+    else:
+        parts.append(f"{type(exc).__name__}: {str(exc)[:500]}")
+    return "\n".join(parts)
+
+
+def _log_structured_failure(provider_name: str, exc: BaseException) -> None:
+    if isinstance(exc, StructuredOutputError):
+        print(
+            f"❌ LLM [{provider_name}] structured failure "
+            f"finish_reason={exc.finish_reason!r}\n"
+            f"   validation={exc.validation_error!r}\n"
+            f"   raw={exc.raw_text!r}"
+        )
+    else:
+        print(f"❌ LLM [{provider_name}] failed: {type(exc).__name__}: {str(exc)[:200]}")
+
+
 async def call_llm_structured(
     system_prompt: str,
     user_prompt: str,
@@ -252,25 +453,26 @@ async def call_llm_structured(
     timeout_secs: int = 30,
     *,
     mock_title: str = "idea",
+    max_tokens: int | None = None,
 ) -> tuple[T, LLMCallLog]:
     """
     Structured LLM call.
     - LLM_MODE=mock → call_llm_mock only (explicit)
     - LLM_MODE=real → Groq → Gemini → Ollama; on total failure raise
       LLMAllProvidersFailed (no silent mock).
-    - Per provider: one parse/validation retry with a correction hint.
+    - Per provider: timeouts from settings; one parse/validation retry
+      with the exact ValidationError in the correction message.
     """
     mode = llm_mode()
     if mode == "mock":
         return await call_llm_mock(output_schema=output_schema, title=mock_title)
 
-    # Hard rule: real mode never returns mock — even if every provider dies.
     messages: list = [
         SystemMessage(content=system_prompt),
         HumanMessage(content=user_prompt),
     ]
 
-    providers = _get_providers()
+    providers = _get_providers(max_tokens=max_tokens)
     if not providers:
         raise LLMAllProvidersFailed(
             [
@@ -285,16 +487,21 @@ async def call_llm_structured(
 
     for i, (provider_name, llm, model_name) in enumerate(providers):
         is_fallback = i > 0
+        # Per-provider timeouts from settings (ollama ≫ groq). timeout_secs kept for API compat.
+        timeout = provider_timeout_secs(provider_name)
+        _ = timeout_secs  # agents still pass it; provider settings win
+
         t0 = time.monotonic()
         try:
-            result, tokens_in, tokens_out = await _ainvoke_structured(
-                llm, provider_name, model_name, messages, output_schema, timeout_secs
+            result, tokens_in, tokens_out, finish_reason = await _ainvoke_structured(
+                llm, provider_name, model_name, messages, output_schema, timeout
             )
             latency = int((time.monotonic() - t0) * 1000)
             cost_eur = estimate_cost_eur(model_name, tokens_in, tokens_out)
             print(
                 f"✅ LLM [{provider_name}/{model_name}] {latency}ms "
                 f"in={tokens_in} out={tokens_out} ~€{cost_eur} "
+                f"finish_reason={finish_reason!r} "
                 f"{'(fallback)' if is_fallback else ''}"
             )
             return result, LLMCallLog(
@@ -305,10 +512,11 @@ async def call_llm_structured(
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 cost_eur=cost_eur,
+                finish_reason=finish_reason,
             )
         except asyncio.TimeoutError:
             latency = int((time.monotonic() - t0) * 1000)
-            msg = f"{provider_name}: timeout after {timeout_secs}s"
+            msg = f"{provider_name}: timeout after {timeout}s"
             errors.append(msg)
             attempt_logs.append(
                 LLMCallLog(
@@ -319,40 +527,34 @@ async def call_llm_structured(
                     error_message=msg,
                 )
             )
-            print(f"⏱️  LLM [{provider_name}] timed out after {latency}ms")
+            print(f"⏱️  LLM [{provider_name}] timed out after {latency}ms (limit={timeout}s)")
             continue
         except Exception as exc:
-            # One correction retry for parse / validation errors on same provider
-            if is_structured_parse_error(exc):
+            if is_structured_parse_error(exc) or isinstance(exc, StructuredOutputError):
+                _log_structured_failure(provider_name, exc)
+                hint = _correction_hint(exc, output_schema)
                 print(
-                    f"⚠️  LLM [{provider_name}] parse error — retry once: "
-                    f"{str(exc)[:120]}"
+                    f"⚠️  LLM [{provider_name}] parse/validation error — "
+                    f"retry once WITH correction hint "
+                    f"({type(exc).__name__}: {str(exc)[:160]})"
                 )
+                print(f"   correction_hint_preview: {hint[:240].replace(chr(10), ' | ')}")
                 try:
-                    retry_messages = list(messages) + [
-                        HumanMessage(
-                            content=(
-                                "Your previous structured output failed validation: "
-                                f"{type(exc).__name__}: {str(exc)[:300]}. "
-                                f"Return a valid response matching the {output_schema.__name__} schema exactly. "
-                                "Do not prefix tool/function names with 'functions.'. "
-                                "Do not invent market sizes, competitors, or financial forecasts."
-                            )
-                        )
-                    ]
-                    result, tokens_in, tokens_out = await _ainvoke_structured(
+                    retry_messages = list(messages) + [HumanMessage(content=hint)]
+                    result, tokens_in, tokens_out, finish_reason = await _ainvoke_structured(
                         llm,
                         provider_name,
                         model_name,
                         retry_messages,
                         output_schema,
-                        timeout_secs,
+                        timeout,
                     )
                     latency = int((time.monotonic() - t0) * 1000)
                     cost_eur = estimate_cost_eur(model_name, tokens_in, tokens_out)
                     print(
                         f"✅ LLM [{provider_name}/{model_name}] retry ok {latency}ms "
-                        f"in={tokens_in} out={tokens_out} ~€{cost_eur}"
+                        f"in={tokens_in} out={tokens_out} ~€{cost_eur} "
+                        f"finish_reason={finish_reason!r}"
                     )
                     return result, LLMCallLog(
                         provider=provider_name,
@@ -362,12 +564,24 @@ async def call_llm_structured(
                         tokens_in=tokens_in,
                         tokens_out=tokens_out,
                         cost_eur=cost_eur,
+                        finish_reason=finish_reason,
                     )
                 except Exception as retry_exc:
+                    print(
+                        f"⚠️  LLM [{provider_name}] retry STILL failed: "
+                        f"{type(retry_exc).__name__}: {str(retry_exc)[:200]}"
+                    )
+                    _log_structured_failure(provider_name, retry_exc)
                     exc = retry_exc
 
             latency = int((time.monotonic() - t0) * 1000)
-            msg = f"{provider_name}: {type(exc).__name__}: {str(exc)[:160]}"
+            finish_reason = (
+                exc.finish_reason if isinstance(exc, StructuredOutputError) else None
+            )
+            detail = str(exc)[:400]
+            if isinstance(exc, StructuredOutputError) and exc.validation_error:
+                detail = f"{detail} | validation={exc.validation_error[:400]}"
+            msg = f"{provider_name}: {type(exc).__name__}: {detail[:200]}"
             errors.append(msg)
             attempt_logs.append(
                 LLMCallLog(
@@ -375,12 +589,39 @@ async def call_llm_structured(
                     model=model_name,
                     latency_ms=latency,
                     status="provider_error",
-                    error_message=str(exc)[:500],
+                    error_message=detail[:1500],
+                    finish_reason=finish_reason,
                 )
             )
-            print(f"❌ LLM [{provider_name}] failed: {str(exc)[:100]}")
+            _log_structured_failure(provider_name, exc)
 
     raise LLMAllProvidersFailed(errors, attempt_logs=attempt_logs)
+
+
+async def warmup_ollama() -> None:
+    """Small chat ping so the first real agent call is not a cold load + timeout."""
+    s = get_settings()
+    model = (s.ollama_chat_model or "").strip()
+    if not model:
+        return
+    try:
+        from langchain_ollama import ChatOllama
+    except ImportError:
+        print("⚠️  Ollama warm-up skipped (langchain-ollama not installed)")
+        return
+
+    llm = ChatOllama(base_url=s.ollama_base_url, model=model, temperature=0, num_predict=8)
+    t0 = time.monotonic()
+    try:
+        await asyncio.wait_for(
+            llm.ainvoke([HumanMessage(content='Reply with the single word "ok".')]),
+            timeout=min(120, s.llm_timeout_ollama),
+        )
+        ms = int((time.monotonic() - t0) * 1000)
+        print(f"✅ Ollama warm-up ok ({model}) in {ms}ms")
+    except Exception as exc:
+        ms = int((time.monotonic() - t0) * 1000)
+        print(f"⚠️  Ollama warm-up failed after {ms}ms: {type(exc).__name__}: {exc}")
 
 
 async def call_llm_mock(
@@ -447,13 +688,14 @@ async def call_llm_mock(
     elif "SearchQueries" in schema_name:
         mock_data = {
             "queries": [
-                f"OCR invoice automation ERP Europe competitors",
-                f"accounts payable document capture market",
+                "OCR invoice automation ERP Europe competitors",
+                "accounts payable document capture market",
             ],
         }
     elif "Market" in schema_name:
         mock_data = {
             "market_size": f"[MOCK] ~€500M European market for '{title[:30]}'",
+            "market_size_is_assumption": True,
             "top_competitors": [
                 {
                     "name": "CompetitorA",
@@ -475,7 +717,6 @@ async def call_llm_mock(
             "recommendation": "invest",
         }
     else:
-        # EvaluationResult (+ criterion scores)
         mock_data = {
             "score": 6,
             "summary": f"[MOCK] Automated evaluation for '{title[:40]}'",
@@ -509,4 +750,5 @@ async def call_llm_mock(
         model="mock-v1",
         latency_ms=0,
         status="success",
+        finish_reason="stop",
     )

@@ -220,6 +220,8 @@ class LlmCall(Base):
 
     status        = Column(String(50), nullable=False, default=LlmCallStatus.SUCCESS.value)
     error_message = Column(Text, nullable=True)
+    # length | stop | … — helps spot truncated JSON vs schema mismatch
+    finish_reason = Column(String(50), nullable=True)
 
     called_at     = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

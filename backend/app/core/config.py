@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     # Empty = skip Ollama chat in the fallback chain
     ollama_chat_model: str = ""
+    # Per-provider timeouts (Ollama needs longer cold-start / generation)
+    llm_timeout_groq: int = 30
+    llm_timeout_gemini: int = 45
+    llm_timeout_ollama: int = 180
+    # Groq completions were truncating Market JSON mid-string
+    llm_max_tokens_groq: int = 4096
 
     # ── Langfuse (self-hosted observability) ────────────────
     # قيم فارغة → tracing معطَّل gracefully (لا يفشل الـ startup)

@@ -17,3 +17,16 @@ def test_format_hits_numbered():
     assert "[1] A" in text
     assert "https://a.example" in text
     assert "[2] B" in text
+
+
+def test_format_hits_compact_truncates_snippet():
+    hits = [
+        SearchHit(title="A", url="https://a.example", snippet="x" * 200),
+        SearchHit(title="B", url="https://b.example", snippet="y" * 200),
+    ]
+    text = format_hits_for_prompt(hits, max_hits=1, max_snippet=40)
+    assert "[1] A" in text
+    assert "[2]" not in text
+    assert "x" * 40 in text
+    assert "x" * 41 not in text
+

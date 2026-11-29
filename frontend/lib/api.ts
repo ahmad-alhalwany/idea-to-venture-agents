@@ -204,6 +204,7 @@ export interface LlmCallRow {
   tokens_out: number;
   cost_eur: number;
   error_message: string | null;
+  finish_reason?: string | null;
   is_mock: boolean;
   called_at: string | null;
 }

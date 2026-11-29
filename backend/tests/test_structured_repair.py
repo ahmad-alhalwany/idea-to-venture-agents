@@ -72,10 +72,12 @@ def test_parse_payload_accepts_functions_prefixed_tool_name():
             "Available tools: MarketAnalysisResult"
         ),
     }
-    result, tin, tout = _parse_structured_payload(payload, MarketAnalysisResult)
+    result, tin, tout, finish_reason = _parse_structured_payload(payload, MarketAnalysisResult)
     assert isinstance(result, MarketAnalysisResult)
     assert result.recommendation == "monitor"
     assert tin == 11 and tout == 22
+    assert finish_reason is None
+
 
 
 def test_unsupported_claims_helper():

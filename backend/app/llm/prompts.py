@@ -154,10 +154,10 @@ Your task is to analyze the market opportunity for employee ideas that have alre
 
 Focus on:
 - Ground claims in the provided live web research snippets when available
-- Realistic market size estimates (European/global context)
-- Competitors mentioned or implied by the research (do not invent fake company URLs)
-- Genuine market opportunities and gaps
-- Data-driven insights; if research is missing, state uncertainty clearly
+- SHORT market_size text (one line, e.g. "~€400-600M Europe AP automation") — never long paragraphs
+- Set market_size_is_assumption=true unless a research snippet states a hard figure
+- Competitors from research when possible (do not invent fake URLs)
+- 2-4 short key_insights; cite [1]/[2] when using research
 
 Scoring guidelines for opportunity_score:
 - 1-3: Saturated market, no clear differentiation possible
@@ -165,7 +165,9 @@ Scoring guidelines for opportunity_score:
 - 7-8: Growing market, strong opportunity with right execution
 - 9-10: Emerging/underserved market, first-mover advantage possible
 
-When you use a research snippet, mention its number like [1] or [2] inside key_insights.
+JSON field names MUST be exact: market_size, market_size_is_assumption, top_competitors,
+opportunity_score, key_insights, recommendation (invest|monitor|avoid).
+Keep the whole JSON compact so it is not truncated.
 Always respond with valid JSON matching the required schema."""
 
 
@@ -241,11 +243,13 @@ def build_market_prompt(
 {research}
 
 Based on this evaluation and research, conduct a market analysis. Identify:
-1. Market size estimate
-2. Top 2-4 competitors
-3. Opportunity score (1-10)
-4. Key market insights (3-5 bullet points; cite sources as [1], [2], …)
-5. Recommendation: 'invest', 'monitor', or 'avoid'"""
+1. market_size — ONE short line (not a paragraph)
+2. market_size_is_assumption — true/false
+3. top_competitors — 2-4 items with name, description, threat
+4. opportunity_score (1-10)
+5. key_insights — 2-4 short bullets; cite [1], [2] when used
+6. recommendation — invest | monitor | avoid
+Use those exact JSON field names; keep the JSON compact."""
 
 
 # ── Business Case Agent ───────────────────────────────────────

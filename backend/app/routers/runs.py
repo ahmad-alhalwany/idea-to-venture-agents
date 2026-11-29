@@ -105,6 +105,7 @@ class LlmCallRow(BaseModel):
     tokens_out:    int
     cost_eur:      float
     error_message: str | None = None
+    finish_reason: str | None = None
     is_mock:       bool = False
     called_at:     datetime | None = None
 
@@ -308,6 +309,7 @@ async def _save_llm_call_log(log: dict) -> None:
                 latency_ms=log["latency_ms"],
                 status=log["status"],
                 error_message=log.get("error_message"),
+                finish_reason=log.get("finish_reason"),
             )
             session.add(llm_call)
             await session.commit()
@@ -335,6 +337,7 @@ async def _save_provider_failure_logs(
                 "latency_ms": log.latency_ms,
                 "status": log.status,
                 "error_message": log.error_message,
+                "finish_reason": log.finish_reason,
             }
         )
 
@@ -889,8 +892,14 @@ async def intake_stream(
         except Exception as exc:
             await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
-                await _mark_stage_run_failed(stage_run_id, str(exc))
-            yield sse("error", message=str(exc))
+                await _mark_stage_run_failed(
+                    stage_run_id,
+                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                )
+            yield sse(
+                "error",
+                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+            )
 
     return StreamingResponse(
         generate(),
@@ -1626,8 +1635,14 @@ async def critic_stream(
         except Exception as exc:
             await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
-                await _mark_stage_run_failed(stage_run_id, str(exc))
-            yield sse("error", message=str(exc))
+                await _mark_stage_run_failed(
+                    stage_run_id,
+                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                )
+            yield sse(
+                "error",
+                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+            )
 
     return StreamingResponse(
         generate(),
@@ -1797,8 +1812,14 @@ async def business_stream(
         except Exception as exc:
             await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
-                await _mark_stage_run_failed(stage_run_id, str(exc))
-            yield sse("error", message=str(exc))
+                await _mark_stage_run_failed(
+                    stage_run_id,
+                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                )
+            yield sse(
+                "error",
+                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+            )
 
     return StreamingResponse(
         generate(),
@@ -1964,8 +1985,14 @@ async def market_stream(
         except Exception as exc:
             await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
-                await _mark_stage_run_failed(stage_run_id, str(exc))
-            yield sse("error", message=str(exc))
+                await _mark_stage_run_failed(
+                    stage_run_id,
+                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                )
+            yield sse(
+                "error",
+                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+            )
 
     return StreamingResponse(
         generate(),
@@ -2115,8 +2142,14 @@ async def evaluate_stream(
         except Exception as exc:
             await _save_provider_failure_logs(stage_run_id, exc)
             if stage_run_id is not None:
-                await _mark_stage_run_failed(stage_run_id, str(exc))
-            yield sse("error", message=str(exc))
+                await _mark_stage_run_failed(
+                    stage_run_id,
+                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                )
+            yield sse(
+                "error",
+                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+            )
 
     return StreamingResponse(
         generate(),
@@ -2215,6 +2248,7 @@ async def get_idea_costs(
                 tokens_out=int(call.tokens_out or 0),
                 cost_eur=float(call.cost_eur or 0),
                 error_message=call.error_message,
+                finish_reason=getattr(call, "finish_reason", None),
                 is_mock=(call.provider == "mock" or call.model == "mock-v1"),
                 called_at=call.called_at,
             )

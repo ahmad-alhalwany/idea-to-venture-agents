@@ -18,7 +18,7 @@ Market Analysis Agent — LangGraph Graph
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from app.agents.state import MarketAnalysisState, MarketOutput
 from app.llm.langfuse_client import create_span, create_trace, log_generation
@@ -28,17 +28,24 @@ from app.llm.prompts import (
     build_market_prompt,
     build_market_search_queries_prompt,
 )
-from app.llm.wrapper import call_llm_structured
+from app.llm.wrapper import call_llm_structured, configured_provider_chain
 from app.tools.web_search import SearchHit, format_hits_for_prompt, search_web
 
 
 # ── Pydantic Schema for Structured Output ────────────────────
 
 class CompetitorSchema(BaseModel):
-    name:        str = Field(..., description="Competitor name")
-    description: str = Field(..., description="What they do and their market position")
-    threat:      str = Field(..., pattern="^(low|medium|high)$",
-                             description="Threat level: low, medium, or high")
+    model_config = ConfigDict(extra="ignore")
+
+    name: str = Field(..., description="Competitor or product-category name")
+    description: str = Field(
+        default="",
+        description="One short sentence on position",
+    )
+    threat: str = Field(
+        default="medium",
+        description="low | medium | high",
+    )
 
 
 class MarketSearchQueries(BaseModel):
@@ -48,15 +55,44 @@ class MarketSearchQueries(BaseModel):
 
 class MarketAnalysisResult(BaseModel):
     """
-    Pydantic schema للـ structured output من LLM.
-    نفس المبدأ كـ EvaluationResult في evaluator.py.
+    Keep fields simple — Groq gpt-oss often renames keys or truncates long JSON.
+    Accept common aliases for market_size; mark estimates as assumptions.
     """
-    market_size:       str              = Field(..., description="Estimated market size (e.g., '€2.5B European market')")
-    top_competitors:   list[CompetitorSchema] = Field(..., description="2-4 main competitors")
-    opportunity_score: int              = Field(..., ge=1, le=10, description="Market opportunity score 1-10")
-    key_insights:      list[str]        = Field(..., description="3-5 key market insights")
-    recommendation:    str              = Field(..., pattern="^(invest|monitor|avoid)$",
-                                                description="invest, monitor, or avoid")
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    market_size: str = Field(
+        ...,
+        validation_alias=AliasChoices(
+            "market_size",
+            "market_size_estimate",
+            "marketSize",
+            "size_estimate",
+        ),
+        description="SHORT text estimate, e.g. '~€500M Europe'",
+    )
+    market_size_is_assumption: bool = Field(
+        default=True,
+        validation_alias=AliasChoices(
+            "market_size_is_assumption",
+            "is_assumption",
+            "market_size_assumption",
+        ),
+        description="True when the size is inferred / not from a hard source",
+    )
+    top_competitors: list[CompetitorSchema] = Field(
+        default_factory=list,
+        description="0-4 competitors (name + short description)",
+    )
+    opportunity_score: int = Field(..., ge=1, le=10, description="1-10")
+    key_insights: list[str] = Field(
+        default_factory=list,
+        description="2-4 short insights; cite [1]/[2] when using research",
+    )
+    recommendation: str = Field(
+        ...,
+        pattern="^(invest|monitor|avoid)$",
+        description="invest | monitor | avoid",
+    )
 
 
 # ── Node 1: Analyze Market ────────────────────────────────────
@@ -106,6 +142,7 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
         output_schema=MarketSearchQueries,
         timeout_secs=30,
         mock_title=state["title"],
+        max_tokens=512,
     )
     search_queries = [q.strip() for q in queries_out.queries if q and q.strip()][:3]
     if not search_queries:
@@ -123,9 +160,16 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
         if len(hits) >= 8:
             break
     hits = hits[:8]
-    research_block = format_hits_for_prompt(hits)
+    # Local models (Ollama) choke on long research blocks — keep snippets short
+    compact = "ollama" in configured_provider_chain()
+    research_block = format_hits_for_prompt(
+        hits,
+        max_hits=4 if compact else 8,
+        max_snippet=120 if compact else 280,
+    )
     print(
         f"🔎 Market web search: {len(hits)} hit(s) from {len(search_queries)} quer(y/ies)"
+        f"{' [compact for ollama]' if compact else ''}"
     )
 
     # 4. بناء الـ prompt مع context من الـ Evaluator + البحث
@@ -146,18 +190,22 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
         output_schema=MarketAnalysisResult,
         timeout_secs=45,
         mock_title=state["title"],
+        max_tokens=4096,  # avoid finish_reason=length mid-JSON
     )
 
     # 6. تحويل النتيجة + إرفاق queries والمصادر الحقيقية
     result_dict = result.model_dump()
+    market_size = result_dict["market_size"]
+    if result_dict.get("market_size_is_assumption") and "assumption" not in market_size.lower():
+        market_size = f"{market_size} (assumption)"
 
     market_analysis: MarketOutput = {
-        "market_size":       result_dict["market_size"],
+        "market_size":       market_size,
         "top_competitors":   [
             {
                 "name":        c["name"],
-                "description": c["description"],
-                "threat":      c["threat"],
+                "description": c.get("description") or "",
+                "threat":      c.get("threat") or "medium",
             }
             for c in result_dict["top_competitors"]
         ],
@@ -207,6 +255,7 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
         "latency_ms":    log.latency_ms,
         "status":        log.status,
         "error_message": log.error_message,
+        "finish_reason": log.finish_reason,
     }
     # مكالمة توليد الـ queries — تُحفظ أيضاً عبر حقل إضافي يقرأه الـ router إن وُجد
     llm_call_log_queries = {
@@ -219,6 +268,7 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
         "latency_ms":    q_log.latency_ms,
         "status":        q_log.status,
         "error_message": q_log.error_message,
+        "finish_reason": q_log.finish_reason,
     }
 
     return {

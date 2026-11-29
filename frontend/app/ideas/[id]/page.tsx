@@ -36,11 +36,19 @@ function StageFailureBanner({
   onRetry: () => void;
   busy: boolean;
 }) {
+  const lines = error.split("\n").map((l) => l.trim()).filter(Boolean);
   return (
     <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3">
       <XCircle className="w-10 h-10 text-red-400 mx-auto" />
       <p className="text-sm font-medium text-red-800">Stage failed</p>
-      <p className="text-xs text-red-600 font-mono break-words max-w-xl mx-auto">{error}</p>
+      <div className="text-xs text-red-700 text-left max-w-xl mx-auto space-y-1">
+        {lines.map((line, i) => (
+          <p key={i} className={line.startsWith("•") ? "pl-1" : "font-medium"}>
+            {line}
+          </p>
+        ))}
+      </div>
+      <p className="text-[10px] text-red-400">Full provider details are in server logs / llm_calls.</p>
       <button
         onClick={onRetry}
         disabled={busy}

@@ -77,11 +77,17 @@ async def search_web(query: str, max_results: int = 5) -> list[SearchHit]:
         return []
 
 
-def format_hits_for_prompt(hits: list[SearchHit]) -> str:
+def format_hits_for_prompt(
+    hits: list[SearchHit],
+    *,
+    max_hits: int = 8,
+    max_snippet: int = 400,
+) -> str:
     """نص جاهز لإدراجه في الـ LLM prompt مع أرقام للاستشهاد."""
     if not hits:
         return "(No live web research available — base estimates on general knowledge and label uncertainty.)"
     lines: list[str] = []
-    for i, h in enumerate(hits, start=1):
-        lines.append(f"[{i}] {h.title}\n    URL: {h.url}\n    Snippet: {h.snippet}")
+    for i, h in enumerate(hits[:max_hits], start=1):
+        snippet = (h.snippet or "")[:max_snippet]
+        lines.append(f"[{i}] {h.title}\n    URL: {h.url}\n    Snippet: {snippet}")
     return "\n".join(lines)

@@ -153,6 +153,12 @@ async def lifespan(app: FastAPI):
         except Exception as exc:
             print(f"⚠️  Redis ping failed at startup: {exc}")
 
+        # Warm local chat model so Market fallback is not a cold 45s timeout
+        if mode == "real":
+            from app.llm.wrapper import warmup_ollama
+
+            await warmup_ollama()
+
         try:
             yield  # ← السيرفر يعمل هنا
         finally:
@@ -226,10 +232,25 @@ async def health_check():
     except Exception as exc:
         checks["redis"] = f"error: {str(exc)[:120]}"
 
+    from app.llm.wrapper import llm_mode
+
     healthy = all(v == "ok" for v in checks.values())
     body = {
         "status": "ok" if healthy else "degraded",
         "environment": settings.environment,
+        "llm_mode": llm_mode(),
         "checks": checks,
     }
     return JSONResponse(content=body, status_code=200 if healthy else 503)
+
+
+@app.get("/config", tags=["ops"])
+async def public_config():
+    """Public runtime flags for the UI (no secrets)."""
+    from app.llm.wrapper import configured_provider_chain, llm_mode
+
+    return {
+        "llm_mode": llm_mode(),
+        "environment": settings.environment,
+        "providers": configured_provider_chain() if llm_mode() == "real" else ["mock"],
+    }
