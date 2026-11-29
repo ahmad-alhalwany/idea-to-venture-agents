@@ -15,7 +15,7 @@ from app.db.session import (
     engine,
     migrations_engine,
 )
-from app.rag.embeddings import mock_embed
+from app.rag.embeddings import EMBED_MODEL, MOCK_MODEL, format_vector_literal, mock_embed
 from app.rag.retrieval import embed_and_store_idea, find_similar_ideas
 
 
@@ -90,6 +90,7 @@ async def test_owner_similar_search_excludes_other_owners_ideas():
         hits = await find_similar_ideas(
             rls_ctx=ctx_a,
             query_embedding=emb,
+            embedding_model=MOCK_MODEL,
             exclude_idea_id=idea_a1.id,
             limit=5,
         )
@@ -115,6 +116,7 @@ async def test_reviewer_similar_search_sees_all_owners():
         hits = await find_similar_ideas(
             rls_ctx=ctx,
             query_embedding=emb,
+            embedding_model=MOCK_MODEL,
             exclude_idea_id=None,
             limit=5,
         )
@@ -123,3 +125,52 @@ async def test_reviewer_similar_search_sees_all_owners():
         assert idea_b.id in hit_ids
     finally:
         await _cleanup(owner_a.id, owner_b.id, reviewer.id)
+
+
+@pytest.mark.asyncio
+async def test_similar_search_skips_other_embedding_model(caplog):
+    """nomic query must not rank mock-labeled rows (model-space guard)."""
+    import logging
+
+    suffix = uuid.uuid4().hex[:8]
+    owner = await _user(f"mix_{suffix}@rag.test", UserRole.OWNER.value)
+    try:
+        topic = f"invoice OCR automation {suffix}"
+        idea_mock = await _idea(owner.id, f"Mock invoice {suffix}", topic)
+        idea_nomic = await _idea(owner.id, f"Nomic invoice {suffix}", topic + " SAP")
+
+        # Relabel second row as nomic (same vector space for the test; filter is by model name)
+        async with MigrationsSessionLocal() as session:
+            async with session.begin():
+                lit = format_vector_literal(mock_embed(topic + " SAP"))
+                await session.execute(
+                    text(
+                        """
+                        UPDATE ideas
+                        SET embedding = CAST(:emb AS vector),
+                            embedding_model = :model
+                        WHERE id = :id
+                        """
+                    ),
+                    {"emb": lit, "model": EMBED_MODEL, "id": idea_nomic.id},
+                )
+
+        emb = mock_embed(topic)
+        ctx = RLSContext(user_id=owner.id, user_role=UserRole.OWNER.value)
+        with caplog.at_level(logging.WARNING, logger="app.rag.retrieval"):
+            hits = await find_similar_ideas(
+                rls_ctx=ctx,
+                query_embedding=emb,
+                embedding_model=EMBED_MODEL,
+                exclude_idea_id=None,
+                limit=5,
+            )
+        hit_ids = {h.id for h in hits}
+        assert idea_nomic.id in hit_ids
+        assert idea_mock.id not in hit_ids
+        assert any(
+            "Skipping" in r.message and "embedding_model" in r.message
+            for r in caplog.records
+        )
+    finally:
+        await _cleanup(owner.id)

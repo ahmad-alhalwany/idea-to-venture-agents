@@ -3,19 +3,24 @@ Permission-aware retrieval (pgvector + RLS)
 ===========================================
 Similar ideas and KB search always go through get_db_session /
 MigrationsSessionLocal so RLS policies apply to ideas.
+
+Guard: only compare against rows whose embedding_model matches the
+query embedding model — never mix mock and nomic in one ranking.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Idea, KbChunk
 from app.db.session import RLSContext, get_db_session
 from app.rag.embeddings import embed_with_meta, format_vector_literal
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -36,7 +41,7 @@ class KbHit:
 
 async def embed_and_store_idea(
     session: AsyncSession,
-    idea: Idea,
+    idea,
     *,
     force_mock: bool = False,
 ) -> list[float]:
@@ -63,20 +68,45 @@ async def find_similar_ideas(
     *,
     rls_ctx: RLSContext,
     query_embedding: list[float],
+    embedding_model: str,
     exclude_idea_id: uuid.UUID | None = None,
     limit: int = 5,
 ) -> list[SimilarIdea]:
     """
     Top-k by cosine distance. Runs as app_user with JWT RLS context —
     owners only retrieve their own ideas.
+    Only rows with matching embedding_model are ranked.
     """
     lit = format_vector_literal(query_embedding)
     async with get_db_session(rls_ctx) as db:
-        params: dict = {"emb": lit, "lim": limit}
+        params: dict = {"emb": lit, "lim": limit, "model": embedding_model}
         exclude_sql = ""
         if exclude_idea_id is not None:
             exclude_sql = "AND id <> :exclude_id"
             params["exclude_id"] = exclude_idea_id
+
+        skipped = (
+            await db.execute(
+                text(
+                    f"""
+                    SELECT COUNT(*) AS n
+                    FROM ideas
+                    WHERE embedding IS NOT NULL
+                      AND embedding_model IS DISTINCT FROM :model
+                      {exclude_sql}
+                    """
+                ),
+                params,
+            )
+        ).scalar_one()
+        if skipped:
+            logger.warning(
+                "Skipping %s idea row(s) with embedding_model != %r "
+                "(query model guard)",
+                int(skipped),
+                embedding_model,
+            )
+
         rows = (
             await db.execute(
                 text(
@@ -85,6 +115,7 @@ async def find_similar_ideas(
                            (1 - (embedding <=> CAST(:emb AS vector))) AS similarity
                     FROM ideas
                     WHERE embedding IS NOT NULL
+                      AND embedding_model = :model
                       {exclude_sql}
                     ORDER BY embedding <=> CAST(:emb AS vector)
                     LIMIT :lim
@@ -107,10 +138,34 @@ async def search_kb(
     *,
     rls_ctx: RLSContext,
     query_embedding: list[float],
+    embedding_model: str,
     limit: int = 4,
 ) -> list[KbHit]:
     lit = format_vector_literal(query_embedding)
     async with get_db_session(rls_ctx) as db:
+        params = {"emb": lit, "lim": limit, "model": embedding_model}
+
+        skipped = (
+            await db.execute(
+                text(
+                    """
+                    SELECT COUNT(*) AS n
+                    FROM kb_chunks
+                    WHERE embedding IS NOT NULL
+                      AND embedding_model IS DISTINCT FROM :model
+                    """
+                ),
+                params,
+            )
+        ).scalar_one()
+        if skipped:
+            logger.warning(
+                "Skipping %s kb_chunks row(s) with embedding_model != %r "
+                "(query model guard)",
+                int(skipped),
+                embedding_model,
+            )
+
         rows = (
             await db.execute(
                 text(
@@ -119,11 +174,12 @@ async def search_kb(
                            (1 - (embedding <=> CAST(:emb AS vector))) AS similarity
                     FROM kb_chunks
                     WHERE embedding IS NOT NULL
+                      AND embedding_model = :model
                     ORDER BY embedding <=> CAST(:emb AS vector)
                     LIMIT :lim
                     """
                 ),
-                {"emb": lit, "lim": limit},
+                params,
             )
         ).mappings().all()
         return [
@@ -154,8 +210,14 @@ async def retrieve_for_idea(
     similar = await find_similar_ideas(
         rls_ctx=rls_ctx,
         query_embedding=result.vector,
+        embedding_model=result.model,
         exclude_idea_id=idea_id,
         limit=5,
     )
-    kb = await search_kb(rls_ctx=rls_ctx, query_embedding=result.vector, limit=4)
+    kb = await search_kb(
+        rls_ctx=rls_ctx,
+        query_embedding=result.vector,
+        embedding_model=result.model,
+        limit=4,
+    )
     return similar, kb, result.vector
