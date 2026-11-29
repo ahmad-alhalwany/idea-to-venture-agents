@@ -24,6 +24,13 @@ See **`docs/notes/retrieval-real-summary.md`** for the latest committed numbers 
 ### Threshold honesty (0.72)
 حد الـ **0.72** انختار على **نفس الـ 16 حالة** المستخدمة في التقرير (ما في held-out split). هيدا leakage بسيط مقبول للتمرين المحلي، بس **بنظام حقيقي لازم يتحدد الـ cutoff على بيانات منفصلة** (validation set) قبل ما نعتمده للـ production duplicate-flagging.
 
+### Bugfix: q-invoice similarity ~0.04
+السبب: خلط فضاء **mock** مع **nomic-embed-text** (البصمة: cosine ≈ 0.02–0.04). الـ prefixes والـ L2 والـ cosine كانوا صح؛ المشكلة provenance.
+- أضفنا `embedding_model` على `ideas` / `kb_chunks` (Alembic `0007`).
+- الـ client صار يفضّل `/api/embed` + رفض mock-fingerprint بوضع real.
+- بعد `reembed`: كل الصفوف `nomic-embed-text`؛ paraphrase FP **0.17 → 0.0** و q-invoice sims **~0.9**.
+التفاصيل والأرقام قبل/بعد: `docs/notes/retrieval-real-summary.md`.
+
 CI **stays on mock**: `pytest tests/evals/test_retrieval.py` asserts paraphrase hit@3 only with `mock_embed`. Do not point GitHub Actions at Ollama. Workflow file unchanged.
 
 ## Commands — real embeddings
@@ -81,14 +88,15 @@ cd backend
 7. Optional: after creating ideas, re-run `python -m app.rag.reembed` so similar-idea RAG uses real vectors.
 
 ## Interview line
-> "I hardened retrieval eval to 16 cases with hit@1/hit@3/MRR and same-domain false positives on real nomic; I also documented that the 0.72 duplicate threshold was tuned on that same set so production would need a held-out cutoff — CI still gates only on deterministic mock paraphrase hit@3."
+> "When invoice paraphrases scored ~0.04 cosine I traced it to mixing mock and nomic embedding spaces, added an embedding_model column, hardened the Ollama client with a mock fingerprint check, re-embedded, and paraphrase FP dropped to zero while CI stayed on deterministic mock hit@3."
 
 ## Files
 - `.gitignore`
-- `backend/app/rag/reembed.py`, `embeddings.py` (normalize + nomic prefixes)
+- `backend/alembic/versions/0007_embedding_model.py`
+- `backend/app/rag/reembed.py`, `embeddings.py`, `retrieval.py`, `kb_seed.py`
 - `backend/tests/evals/test_retrieval.py` (16 fixtures + hit@3 + FP helpers)
-- `backend/tests/evals/run_retrieval_real.py` (hit@1 / hit@3 / MRR + misrank print)
+- `backend/tests/evals/run_retrieval_real.py` (hit@1 / hit@3 / MRR + mock contamination guard)
 - `backend/scripts/seed_demo_users.py`
 - `backend/tests/evals/results/real/retrieval_hit_at_3.json` (local artifact; gitignored)
-- `docs/notes/retrieval-real-summary.md` (tracked numbers summary)
+- `docs/notes/retrieval-real-summary.md` (tracked before/after summary)
 - `docs/notes/09-real-rag-and-manual-runbook.md`

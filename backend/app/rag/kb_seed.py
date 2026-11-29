@@ -12,18 +12,26 @@ from sqlalchemy import select, text
 from app.db.models import KbChunk
 from app.db.session import MigrationsSessionLocal
 from app.rag.chunking import chunk_text
-from app.rag.embeddings import embed_text, format_vector_literal
+from app.rag.embeddings import embed_with_meta, format_vector_literal
 
 KB_DIR = Path(__file__).resolve().parents[2] / "data" / "kb"
 
 
-async def seed_kb_documents(*, force_mock: bool = True) -> int:
+async def seed_kb_documents(
+    *,
+    force_mock: bool = True,
+    allow_mock_fallback: bool | None = None,
+) -> int:
     """
     Returns number of chunks upserted.
     force_mock=True keeps CI/$0 offline deterministic.
     """
     if not KB_DIR.exists():
         return 0
+
+    # Startup seed may fall back; real reembed passes allow_mock_fallback=False.
+    if allow_mock_fallback is None:
+        allow_mock_fallback = True
 
     upserted = 0
     async with MigrationsSessionLocal() as session:
@@ -32,19 +40,25 @@ async def seed_kb_documents(*, force_mock: bool = True) -> int:
                 source = path.name
                 raw = path.read_text(encoding="utf-8")
                 pieces = chunk_text(raw)
-                # wipe existing chunks for this source then re-insert
                 await session.execute(
                     text("DELETE FROM kb_chunks WHERE source = :src"),
                     {"src": source},
                 )
                 for idx, piece in enumerate(pieces):
-                    emb = await embed_text(piece, force_mock=force_mock)
-                    lit = format_vector_literal(emb)
+                    result = await embed_with_meta(
+                        piece,
+                        force_mock=force_mock,
+                        task="search_document",
+                        allow_mock_fallback=allow_mock_fallback,
+                    )
+                    lit = format_vector_literal(result.vector)
                     await session.execute(
                         text(
                             """
-                            INSERT INTO kb_chunks (source, chunk_index, content, embedding)
-                            VALUES (:src, :idx, :content, CAST(:emb AS vector))
+                            INSERT INTO kb_chunks
+                                (source, chunk_index, content, embedding, embedding_model)
+                            VALUES
+                                (:src, :idx, :content, CAST(:emb AS vector), :model)
                             """
                         ),
                         {
@@ -52,6 +66,7 @@ async def seed_kb_documents(*, force_mock: bool = True) -> int:
                             "idx": idx,
                             "content": piece,
                             "emb": lit,
+                            "model": result.model,
                         },
                     )
                     upserted += 1

@@ -16,7 +16,7 @@ from sqlalchemy import select, text
 
 from app.db.models import Idea
 from app.db.session import MigrationsSessionLocal, migrations_engine
-from app.rag.embeddings import EMBED_MODEL, embed_text, format_vector_literal
+from app.rag.embeddings import EMBED_MODEL, MOCK_MODEL, embed_with_meta, format_vector_literal
 from app.rag.kb_seed import seed_kb_documents
 
 
@@ -27,40 +27,80 @@ async def reembed_ideas(*, force_mock: bool) -> int:
             ideas = (await session.execute(select(Idea))).scalars().all()
             for idea in ideas:
                 blob = f"{idea.title}\n\n{idea.description}"
-                emb = await embed_text(blob, force_mock=force_mock)
-                lit = format_vector_literal(emb)
+                result = await embed_with_meta(
+                    blob,
+                    force_mock=force_mock,
+                    task="search_document",
+                    allow_mock_fallback=force_mock,  # real mode: never silent mock
+                )
+                lit = format_vector_literal(result.vector)
                 await session.execute(
-                    text("UPDATE ideas SET embedding = CAST(:emb AS vector) WHERE id = :id"),
-                    {"emb": lit, "id": idea.id},
+                    text(
+                        """
+                        UPDATE ideas
+                        SET embedding = CAST(:emb AS vector),
+                            embedding_model = :model
+                        WHERE id = :id
+                        """
+                    ),
+                    {"emb": lit, "model": result.model, "id": idea.id},
                 )
                 updated += 1
-                print(f"  idea {idea.id} ← {idea.title[:48]}")
+                print(f"  idea {idea.id} ← {idea.title[:48]} [{result.model}]")
     return updated
 
 
+async def report_embedding_models() -> None:
+    async with MigrationsSessionLocal() as session:
+        idea_rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT COALESCE(embedding_model, '(null)') AS model,
+                           COUNT(*) AS n,
+                           COUNT(embedding) AS with_vec
+                    FROM ideas
+                    GROUP BY 1
+                    ORDER BY 1
+                    """
+                )
+            )
+        ).mappings().all()
+        kb_rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT COALESCE(embedding_model, '(null)') AS model,
+                           COUNT(*) AS n,
+                           COUNT(embedding) AS with_vec
+                    FROM kb_chunks
+                    GROUP BY 1
+                    ORDER BY 1
+                    """
+                )
+            )
+        ).mappings().all()
+    print("ideas by embedding_model:", [dict(r) for r in idea_rows])
+    print("kb_chunks by embedding_model:", [dict(r) for r in kb_rows])
+
+
 async def main_async(*, force_mock: bool) -> int:
-    mode = "mock" if force_mock else f"ollama/{EMBED_MODEL}"
+    mode = MOCK_MODEL if force_mock else f"ollama/{EMBED_MODEL}"
     print(f"Re-embedding KB + ideas (mode={mode})...")
     if not force_mock:
-        # Probe Ollama once
-        probe = await embed_text("probe", force_mock=False)
-        if len(probe) != 768:
-            print("ERROR: unexpected embedding size", file=sys.stderr)
+        probe = await embed_with_meta(
+            "probe", force_mock=False, allow_mock_fallback=False
+        )
+        if len(probe.vector) != 768 or probe.model != EMBED_MODEL:
+            print("ERROR: Ollama probe failed", file=sys.stderr)
             return 1
-        # If Ollama failed silently to mock, warn via checking we got a vector —
-        # embed_text already falls back; detect by second call with force_mock and compare
-        mock = await embed_text("probe", force_mock=True)
-        if probe == mock:
-            print(
-                "WARNING: Ollama appears unavailable — got mock vectors. "
-                "Start Ollama and: ollama pull nomic-embed-text",
-                file=sys.stderr,
-            )
+        print(f"Ollama probe ok (model={probe.model})")
 
-    n_kb = await seed_kb_documents(force_mock=force_mock)
+    n_kb = await seed_kb_documents(force_mock=force_mock, allow_mock_fallback=force_mock)
     print(f"KB chunks upserted: {n_kb}")
     n_ideas = await reembed_ideas(force_mock=force_mock)
     print(f"Ideas updated: {n_ideas}")
+    await report_embedding_models()
     await migrations_engine.dispose()
     print("Done.")
     return 0

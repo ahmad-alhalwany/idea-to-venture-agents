@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Idea, KbChunk
 from app.db.session import RLSContext, get_db_session
-from app.rag.embeddings import embed_text, format_vector_literal
+from app.rag.embeddings import embed_with_meta, format_vector_literal
 
 
 @dataclass
@@ -41,13 +41,22 @@ async def embed_and_store_idea(
     force_mock: bool = False,
 ) -> list[float]:
     blob = f"{idea.title}\n\n{idea.description}"
-    embedding = await embed_text(blob, force_mock=force_mock)
-    lit = format_vector_literal(embedding)
-    await session.execute(
-        text("UPDATE ideas SET embedding = CAST(:emb AS vector) WHERE id = :id"),
-        {"emb": lit, "id": idea.id},
+    result = await embed_with_meta(
+        blob, force_mock=force_mock, task="search_document"
     )
-    return embedding
+    lit = format_vector_literal(result.vector)
+    await session.execute(
+        text(
+            """
+            UPDATE ideas
+            SET embedding = CAST(:emb AS vector),
+                embedding_model = :model
+            WHERE id = :id
+            """
+        ),
+        {"emb": lit, "model": result.model, "id": idea.id},
+    )
+    return result.vector
 
 
 async def find_similar_ideas(
@@ -137,16 +146,16 @@ async def retrieve_for_idea(
     idea_id: uuid.UUID | None = None,
     force_mock: bool = False,
 ) -> tuple[list[SimilarIdea], list[KbHit], list[float]]:
-    embedding = await embed_text(
+    result = await embed_with_meta(
         f"{title}\n\n{description}",
         force_mock=force_mock,
         task="search_query",
     )
     similar = await find_similar_ideas(
         rls_ctx=rls_ctx,
-        query_embedding=embedding,
+        query_embedding=result.vector,
         exclude_idea_id=idea_id,
         limit=5,
     )
-    kb = await search_kb(rls_ctx=rls_ctx, query_embedding=embedding, limit=4)
-    return similar, kb, embedding
+    kb = await search_kb(rls_ctx=rls_ctx, query_embedding=result.vector, limit=4)
+    return similar, kb, result.vector

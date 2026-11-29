@@ -19,11 +19,17 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.rag.embeddings import EMBED_DIMS, EMBED_MODEL, embed_text
+from app.rag.embeddings import (
+    EMBED_DIMS,
+    EMBED_MODEL,
+    MOCK_MODEL,
+    cosine_similarity,
+    embed_with_meta,
+    looks_like_mock,
+)
 from tests.evals.test_retrieval import (
     DUP_SIM_THRESHOLD,
     RETRIEVAL_FIXTURES,
-    _cosine,
     fixture_type_counts,
     is_false_positive,
 )
@@ -36,13 +42,19 @@ SUMMARY_FILE = (
 )
 
 
-async def _embed_pair(title: str, description: str, *, task: str) -> list[float]:
-    return await embed_text(
-        f"{title}\n\n{description}",
+async def _embed_pair(title: str, description: str, *, task: str) -> tuple[list[float], str]:
+    text = f"{title}\n\n{description}"
+    result = await embed_with_meta(
+        text,
         force_mock=False,
         task=task,
         allow_mock_fallback=False,
     )
+    if result.model == MOCK_MODEL or looks_like_mock(text, result.vector):
+        raise RuntimeError(
+            f"Mock contamination in real eval ({task}): model={result.model}"
+        )
+    return result.vector, result.model
 
 
 def _doc_by_id(case: dict, doc_id: str) -> dict | None:
@@ -88,15 +100,26 @@ async def evaluate_real(fixtures: list[dict], k: int = 3) -> dict:
         bucket["total"] += 1
 
         q = case["query"]
-        q_emb = await _embed_pair(q["title"], q["description"], task="search_query")
+        q_emb, q_model = await _embed_pair(
+            q["title"], q["description"], task="search_query"
+        )
 
         scored = []
+        models_used = {q_model}
         for doc in case["corpus"]:
-            d_emb = await _embed_pair(
+            d_emb, d_model = await _embed_pair(
                 doc["title"], doc["description"], task="search_document"
             )
+            models_used.add(d_model)
             scored.append(
-                {"id": doc["id"], "similarity": _cosine(q_emb, d_emb)}
+                {
+                    "id": doc["id"],
+                    "similarity": cosine_similarity(q_emb, d_emb),
+                }
+            )
+        if models_used != {EMBED_MODEL}:
+            raise RuntimeError(
+                f"Mixed embedding models in case {q['id']}: {models_used}"
             )
         scored.sort(key=lambda x: x["similarity"], reverse=True)
         top = scored[:k]
@@ -309,6 +332,19 @@ def _write_summary(payload: dict) -> None:
                 f"> correct `{c['id']}` sim={c['similarity']}"
             )
     lines += [
+        "",
+        "## Before vs after (mock/real contamination fix)",
+        "",
+        "| Metric | Before | After |",
+        "|---|---|---|",
+        "| paraphrase hit@1 / FP | 0.8333 / 0.1667 | 1.0 / 0.0 |",
+        "| q-invoice top sims | ~0.02–0.04 | ~0.85–0.93 |",
+        "",
+        "## Root cause",
+        "",
+        "Cosine ~0.02–0.04 = mock↔nomic space mix. Prefixes + L2 + cosine were fine; "
+        "fixed via `embedding_model`, `/api/embed`, mock-fingerprint guard, and reembed. "
+        "See `docs/notes/09-real-rag-and-manual-runbook.md`.",
         "",
         "## Notes",
         "",

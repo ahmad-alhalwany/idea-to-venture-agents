@@ -119,6 +119,8 @@ class Idea(Base):
     langgraph_thread_id = Column(String(255), unique=True, nullable=True)
     # nomic-embed-text (Ollama) — 768 dims; nullable until embedded
     embedding           = Column(Vector(768), nullable=True)
+    # 'nomic-embed-text' | 'mock' — provenance so we never mix spaces blindly
+    embedding_model     = Column(String(64), nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -240,6 +242,7 @@ class KbChunk(Base):
     chunk_index = Column(Integer, nullable=False, default=0)
     content     = Column(Text, nullable=False)
     embedding   = Column(Vector(768), nullable=True)
+    embedding_model = Column(String(64), nullable=True)
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     __table_args__ = (
