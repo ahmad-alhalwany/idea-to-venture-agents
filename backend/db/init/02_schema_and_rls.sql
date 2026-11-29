@@ -1,0 +1,15 @@
+-- ============================================================
+-- NO-OP — schema moved to Alembic
+-- ============================================================
+-- Tables, RLS, grants, and audit triggers are applied by:
+--   backend/alembic/versions/0000_initial_schema.py
+--   (+ incremental revisions 0001…)
+--
+-- Docker initdb should only bootstrap extensions/roles
+-- (01_extensions_and_roles.sql) and langfuse_db (03_…).
+-- The API runs `alembic upgrade head` on startup.
+--
+-- This file remains so existing volume mounts do not break;
+-- it intentionally does not create application tables.
+-- ============================================================
+SELECT 'schema managed by Alembic — see alembic/versions/' AS notice;

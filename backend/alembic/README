@@ -1,0 +1,20 @@
+# Alembic — schema source of truth (incremental)
+
+**Split of responsibility**
+- `db/init/01_extensions_and_roles.sql` — extensions + DB roles only (Docker first boot)
+- `db/init/02_schema_and_rls.sql` — bootstrap tables/RLS for empty volumes (legacy until fully moved)
+- `alembic/versions/` — **all new** schema / RLS / trigger changes
+
+**Commands** (from `backend/`, venv active):
+
+```bash
+alembic upgrade head
+alembic revision -m "describe change"
+alembic current
+```
+
+The API also runs `alembic upgrade head` on startup (`app/db/migrate.py`).
+
+URL comes from `DATABASE_URL` via Pydantic Settings (`env.py`).
+
+LangGraph checkpoint tables are excluded from autogenerate (`include_object`).
