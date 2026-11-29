@@ -9,9 +9,27 @@ export type IntakeStreamEvent =
   | { type: "connected" }
   | { type: "started"; stage_run_id: string; message: string }
   | { type: "llm_started"; message: string }
-  | { type: "llm_complete"; provider: string; model: string; latency_ms: number }
-  | { type: "awaiting_approval"; intake_result: IntakeOutput; stage_run_id: string; message: string }
-  | { type: "complete"; intake_result: IntakeOutput }
+  | {
+      type: "llm_complete";
+      provider: string;
+      model: string;
+      latency_ms: number;
+      tokens_in?: number;
+      tokens_out?: number;
+      cost_eur?: number;
+    }
+  | {
+      type: "awaiting_approval";
+      intake_result: IntakeOutput;
+      stage_run_id: string;
+      message: string;
+      clarification_round?: number;
+    }
+  | {
+      type: "complete";
+      intake_result: IntakeOutput;
+      clarification_round?: number;
+    }
   | { type: "error"; message: string };
 
 interface UseIntakeStreamResult {
@@ -19,6 +37,7 @@ interface UseIntakeStreamResult {
   events: IntakeStreamEvent[];
   intakeResult: IntakeOutput | null;
   status: string | null;
+  clarificationRound: number | null;
   startStream: (ideaId: string, feedback?: string) => void;
   reset: () => void;
 }
@@ -28,6 +47,7 @@ export function useIntakeStream(): UseIntakeStreamResult {
   const [events, setEvents]             = useState<IntakeStreamEvent[]>([]);
   const [intakeResult, setIntakeResult] = useState<IntakeOutput | null>(null);
   const [status, setStatus]             = useState<string | null>(null);
+  const [clarificationRound, setClarificationRound] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const reset = useCallback(() => {
@@ -36,6 +56,7 @@ export function useIntakeStream(): UseIntakeStreamResult {
     setEvents([]);
     setIntakeResult(null);
     setStatus(null);
+    setClarificationRound(null);
   }, []);
 
   const startStream = useCallback(async (ideaId: string, feedback?: string) => {
@@ -81,6 +102,9 @@ export function useIntakeStream(): UseIntakeStreamResult {
             if (event.type === "awaiting_approval" || event.type === "complete") {
               setIntakeResult(event.intake_result);
               setStatus(event.type === "awaiting_approval" ? "awaiting_approval" : "completed");
+              if (typeof event.clarification_round === "number") {
+                setClarificationRound(event.clarification_round);
+              }
             }
             if (event.type === "error") setStatus("error");
           } catch {
@@ -98,5 +122,13 @@ export function useIntakeStream(): UseIntakeStreamResult {
     }
   }, [reset]);
 
-  return { isStreaming, events, intakeResult, status, startStream, reset };
+  return {
+    isStreaming,
+    events,
+    intakeResult,
+    status,
+    clarificationRound,
+    startStream,
+    reset,
+  };
 }

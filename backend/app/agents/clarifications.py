@@ -73,3 +73,22 @@ def can_owner_answer(
         and not still_incomplete
         and clarification_round < MAX_CLARIFICATION_ROUNDS
     )
+
+
+def max_clarification_round(agent_outputs: list[dict | None]) -> int:
+    """
+    Highest clarification_round across intake stage_runs.
+
+    Why max (not latest only)?
+        A brand-new StageRun starts with empty agent_output; reading only
+        the latest would briefly reset the UI counter to 0 / round 1/2.
+    """
+    best = 0
+    for out in agent_outputs:
+        if not isinstance(out, dict):
+            continue
+        try:
+            best = max(best, int(out.get("clarification_round") or 0))
+        except (TypeError, ValueError):
+            continue
+    return best

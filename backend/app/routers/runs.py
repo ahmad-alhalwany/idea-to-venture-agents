@@ -32,6 +32,7 @@ from app.agents.clarifications import (
     MAX_CLARIFICATION_ROUNDS,
     can_owner_answer,
     format_owner_answers,
+    max_clarification_round,
     merge_owner_answers,
 )
 from app.core.deps import (
@@ -118,6 +119,8 @@ class IdeaCostResponse(BaseModel):
     total_latency_ms:  int
     by_stage:          list[StageCostBreakdown]
     calls:             list[LlmCallRow] = []
+    # تكلفة من جدول أسعار تقديري — ليست فاتورة مزوّد
+    cost_is_estimated: bool = True
 
 
 class StageSnapshot(BaseModel):
@@ -840,10 +843,15 @@ async def intake_stream(
             if result.get("llm_call_log"):
                 await _save_llm_call_log(result["llm_call_log"])
                 log = result["llm_call_log"]
-                yield sse("llm_complete",
-                          provider=log["provider"],
-                          model=log["model"],
-                          latency_ms=log["latency_ms"])
+                yield sse(
+                    "llm_complete",
+                    provider=log["provider"],
+                    model=log["model"],
+                    latency_ms=log["latency_ms"],
+                    tokens_in=log.get("tokens_in", 0),
+                    tokens_out=log.get("tokens_out", 0),
+                    cost_eur=log.get("cost_eur", 0),
+                )
 
             intake_out = result.get("intake_result")
             if intake_out:
@@ -869,9 +877,14 @@ async def intake_stream(
                     intake_result=intake_out,
                     thread_id=str(stage_run_id),
                     stage_run_id=str(stage_run_id),
+                    clarification_round=inherited_round,
                 )
             else:
-                yield sse("complete", intake_result=intake_out)
+                yield sse(
+                    "complete",
+                    intake_result=intake_out,
+                    clarification_round=inherited_round,
+                )
 
         except Exception as exc:
             await _save_provider_failure_logs(stage_run_id, exc)
@@ -2157,6 +2170,7 @@ async def get_idea_costs(
                 total_latency_ms=0,
                 by_stage=[],
                 calls=[],
+                cost_is_estimated=True,
             )
 
         calls = (await db.execute(
@@ -2222,6 +2236,7 @@ async def get_idea_costs(
         total_latency_ms=sum(s.latency_ms_total for s in by_stage),
         by_stage=by_stage,
         calls=call_rows,
+        cost_is_estimated=True,
     )
 
 
@@ -2297,10 +2312,11 @@ async def get_idea_pipeline(
         failed_stage = current_sr.stage
         failed_error = current_sr.error_message or "Stage failed"
 
-    intake_sr = latest.get(IdeaStage.INTAKE.value)
-    intake_agent_out = dict(intake_sr.agent_output or {}) if intake_sr else {}
     intake_result = _pick(IdeaStage.INTAKE.value, "intake_result")
-    clarification_round = int(intake_agent_out.get("clarification_round") or 0)
+    # max عبر كل intake runs — آخر run الفاضي ما يرجع العدّاد لـ 0
+    clarification_round = max_clarification_round(
+        [sr.agent_output for sr in runs if sr.stage == IdeaStage.INTAKE.value]
+    )
     still_incomplete = bool(
         (intake_result or {}).get("still_incomplete")
         if isinstance(intake_result, dict)

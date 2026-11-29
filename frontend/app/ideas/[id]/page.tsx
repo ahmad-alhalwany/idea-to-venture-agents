@@ -16,7 +16,7 @@ import { useCriticStream } from "@/lib/useCriticStream";
 import { useIntakeStream } from "@/lib/useIntakeStream";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   ArrowLeft, Bot, CheckCircle, XCircle, Loader2,
   Star, TrendingUp, AlertTriangle, ChevronRight, Zap, Cpu, Clock,
@@ -179,6 +179,7 @@ function IntakePanel({
     mutationFn: () => submitIntakeClarifications(ideaId, ownerAnswers),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["idea-pipeline", ideaId] });
+      qc.invalidateQueries({ queryKey: ["idea-costs", ideaId] });
       onOwnerAnswersRerun?.();
     },
   });
@@ -920,7 +921,9 @@ function CostPanel({ costs }: { costs: IdeaCostResponse }) {
           </p>
         </div>
         <div className="bg-gray-50 rounded-lg px-3 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold">Cost</p>
+          <p className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold">
+            Cost{costs.cost_is_estimated !== false ? " (estimated)" : ""}
+          </p>
           <p className="text-sm font-semibold text-gray-900">€{costs.total_cost_eur.toFixed(4)}</p>
         </div>
         <div className="bg-gray-50 rounded-lg px-3 py-2">
@@ -1225,6 +1228,33 @@ function IdeaDetailContent() {
     enabled: !!user && !!id,
   });
 
+  // بعد انتهاء أي stream: حدّث costs + pipeline (refetchInterval يوقف مع isStreaming=false)
+  useEffect(() => {
+    if (!id) return;
+    const done =
+      intakeStream.status === "awaiting_approval" ||
+      intakeStream.status === "completed" ||
+      stream.status === "awaiting_approval" ||
+      stream.status === "completed" ||
+      marketStream.status === "awaiting_approval" ||
+      marketStream.status === "completed" ||
+      businessStream.status === "awaiting_approval" ||
+      businessStream.status === "completed" ||
+      criticStream.status === "awaiting_approval" ||
+      criticStream.status === "completed";
+    if (!done) return;
+    qc.invalidateQueries({ queryKey: ["idea-costs", id] });
+    qc.invalidateQueries({ queryKey: ["idea-pipeline", id] });
+  }, [
+    id,
+    qc,
+    intakeStream.status,
+    stream.status,
+    marketStream.status,
+    businessStream.status,
+    criticStream.status,
+  ]);
+
   // بعد انتهاء الـ stream بنجاح نجدّد cache الفكرة
   const handleStartEvaluation = () => {
     stream.startStream(id);
@@ -1399,13 +1429,18 @@ function IdeaDetailContent() {
             ideaId={idea.id}
             canDecide={canDecide}
             isOwner={!!user && user.id === idea.owner_id}
-            clarificationRound={pipeline?.clarification_round ?? 0}
+            clarificationRound={Math.max(
+              intakeStream.clarificationRound ?? 0,
+              pipeline?.clarification_round ?? 0,
+            )}
             onEditRerun={(feedback) => {
               qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
+              qc.invalidateQueries({ queryKey: ["idea-costs", idea.id] });
               intakeStream.startStream(idea.id, feedback);
             }}
             onOwnerAnswersRerun={() => {
               qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
+              qc.invalidateQueries({ queryKey: ["idea-costs", idea.id] });
               intakeStream.startStream(idea.id);
             }}
           />

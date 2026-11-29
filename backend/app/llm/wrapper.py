@@ -21,6 +21,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.llm.pricing import estimate_cost_eur, extract_token_usage
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -165,14 +166,31 @@ async def call_llm_structured(
         t0 = time.monotonic()
 
         try:
-            structured_llm = llm.with_structured_output(output_schema)
-            result = await asyncio.wait_for(
+            # include_raw=True → AIMessage with usage_metadata / token_usage
+            structured_llm = llm.with_structured_output(
+                output_schema, include_raw=True
+            )
+            payload = await asyncio.wait_for(
                 structured_llm.ainvoke(messages),
                 timeout=timeout_secs,
             )
             latency = int((time.monotonic() - t0) * 1000)
+
+            if isinstance(payload, dict):
+                result = payload.get("parsed")
+                if result is None:
+                    err = payload.get("parsing_error") or "structured output parse failed"
+                    raise ValueError(str(err))
+                tokens_in, tokens_out = extract_token_usage(payload.get("raw"))
+            else:
+                # Older langchain path: bare parsed model
+                result = payload
+                tokens_in, tokens_out = 0, 0
+
+            cost_eur = estimate_cost_eur(model_name, tokens_in, tokens_out)
             print(
                 f"✅ LLM [{provider_name}/{model_name}] {latency}ms "
+                f"in={tokens_in} out={tokens_out} ~€{cost_eur} "
                 f"{'(fallback)' if is_fallback else ''}"
             )
             return result, LLMCallLog(
@@ -180,6 +198,9 @@ async def call_llm_structured(
                 model=model_name,
                 latency_ms=latency,
                 status="fallback_used" if is_fallback else "success",
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                cost_eur=cost_eur,
             )
         except asyncio.TimeoutError:
             latency = int((time.monotonic() - t0) * 1000)

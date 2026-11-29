@@ -198,6 +198,8 @@ export interface IdeaCostResponse {
   total_latency_ms: number;
   by_stage: StageCostBreakdown[];
   calls: LlmCallRow[];
+  /** Cost from pricing table — not a provider invoice */
+  cost_is_estimated?: boolean;
 }
 
 export const getIdeaCosts = (id: string): Promise<IdeaCostResponse> =>
