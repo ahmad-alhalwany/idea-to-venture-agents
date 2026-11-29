@@ -1,0 +1,338 @@
+"""
+Prompt Templates for Evaluator Agent
+=======================================
+
+نفصل الـ prompts في ملف مستقل لسببين:
+1. سهولة التعديل والاختبار (evals تحتاج prompts ثابتة)
+2. Version control واضح — تغيير الـ prompt = تغيير سطر واحد
+
+EVAL_SYSTEM_PROMPT:
+    يُستخدم في Phase 3 (evals) لقياس جودة التقييم على أفكار ثابتة.
+    لا تعدّله إلا إذا أردت إعادة تشغيل كل الـ evals.
+"""
+
+# ── Intake Agent ──────────────────────────────────────────────
+
+INTAKE_SYSTEM = """You are an intake analyst at a German enterprise innovation team.
+Your job is to check whether an employee idea is complete enough for formal evaluation.
+
+Be practical:
+- Flag missing problem, target user, value proposition, constraints, or success metrics
+- Ask concrete clarifying questions (not generic ones)
+- Mark ready only if the idea can be fairly evaluated without major unknowns
+
+recommendation:
+- 'ready' — enough substance for Evaluator Agent
+- 'needs_clarification' — important gaps remain
+
+Always respond with valid JSON matching the required schema."""
+
+
+def build_intake_prompt(
+    title: str,
+    description: str,
+    reviewer_feedback: str | None = None,
+) -> str:
+    base = f"""Review this employee idea for intake completeness:
+
+**Title:** {title}
+
+**Description:** {description}
+"""
+    if reviewer_feedback and reviewer_feedback.strip():
+        base += f"""
+**Additional clarifications from the submitter/reviewer:**
+{reviewer_feedback.strip()}
+
+Re-assess completeness with this new information.
+"""
+    base += """
+Return:
+1. is_complete (boolean)
+2. clarifying_questions (0-5 concrete questions; empty if ready)
+3. missing_aspects (0-5)
+4. readiness_notes (short paragraph)
+5. recommendation: 'ready' or 'needs_clarification'"""
+    return base
+
+
+EVALUATOR_SYSTEM = """You are a senior venture analyst at a German enterprise company.
+Your task is to evaluate employee ideas and provide a structured assessment.
+
+Be critical but fair. Use these scoring guidelines:
+- 1-3: Poor idea, significant issues
+- 4-6: Average idea, some merit but needs major work  
+- 7-8: Good idea, solid potential with manageable challenges
+- 9-10: Excellent idea, strong strategic fit and feasibility
+
+Always respond with valid JSON matching the required schema."""
+
+
+def build_evaluator_prompt(
+    title: str,
+    description: str,
+    reviewer_feedback: str | None = None,
+    similar_ideas: list[dict] | None = None,
+    kb_excerpts: list[dict] | None = None,
+) -> str:
+    """
+    reviewer_feedback:
+        يُمرَّر عند decision=edited.
+        الـ LLM يجب أن يعالج ملاحظات المراجع صراحةً في التقييم الجديد.
+    similar_ideas / kb_excerpts:
+        نتائج RAG (permission-aware) — اذكر IDs والمصادر في الـ summary.
+    """
+    base = f"""Please evaluate the following employee idea:
+
+**Title:** {title}
+
+**Description:** {description}
+"""
+    if similar_ideas:
+        lines = "\n".join(
+            f"  - id={s.get('id')} title={s.get('title')} similarity={s.get('similarity', 0):.3f}"
+            for s in similar_ideas
+        )
+        base += f"""
+**Similar past ideas (cite these IDs if relevant):**
+{lines}
+"""
+    if kb_excerpts:
+        blocks = []
+        for k in kb_excerpts:
+            blocks.append(
+                f"  - source={k.get('source')}::{k.get('chunk_index')}\n"
+                f"    {str(k.get('content', ''))[:400]}"
+            )
+        base += f"""
+**Evaluation knowledge base excerpts (cite sources):**
+{chr(10).join(blocks)}
+"""
+    if reviewer_feedback and reviewer_feedback.strip():
+        base += f"""
+**Reviewer feedback from previous run (address this explicitly):**
+{reviewer_feedback.strip()}
+
+Revise your assessment taking this feedback into account.
+"""
+    base += """
+Provide a thorough assessment including score (1-10), summary, strengths, weaknesses, 
+and a recommendation to either 'proceed' or 'reject'.
+In the summary, mention similar idea IDs and KB sources when they influenced your judgment."""
+    return base
+
+# ── Market Analysis Agent ─────────────────────────────────────
+
+MARKET_ANALYST_SYSTEM = """You are a senior market research analyst at a German enterprise company.
+Your task is to analyze the market opportunity for employee ideas that have already passed initial evaluation.
+
+Focus on:
+- Ground claims in the provided live web research snippets when available
+- Realistic market size estimates (European/global context)
+- Competitors mentioned or implied by the research (do not invent fake company URLs)
+- Genuine market opportunities and gaps
+- Data-driven insights; if research is missing, state uncertainty clearly
+
+Scoring guidelines for opportunity_score:
+- 1-3: Saturated market, no clear differentiation possible
+- 4-6: Competitive market, niche opportunities exist
+- 7-8: Growing market, strong opportunity with right execution
+- 9-10: Emerging/underserved market, first-mover advantage possible
+
+When you use a research snippet, mention its number like [1] or [2] inside key_insights.
+Always respond with valid JSON matching the required schema."""
+
+
+def build_market_prompt(
+    title: str,
+    description: str,
+    evaluation_summary: str,
+    evaluation_score: int,
+    strengths: list[str],
+    reviewer_feedback: str | None = None,
+    research_block: str | None = None,
+) -> str:
+    """
+    لماذا نمرر نتيجة الـ Evaluator هنا؟
+        الـ Market Agent يبني على ما أنتجه من قبله.
+        يعرف نقاط القوة ويبني عليها في تحليل السوق.
+        هذا هو جوهر Multi-Agent: كل agent يستفيد من السابق.
+
+    research_block:
+        نتائج web search الحقيقية — مصدر الـ citations.
+    """
+    strengths_text = "\n".join(f"  - {s}" for s in strengths)
+    feedback_block = ""
+    if reviewer_feedback and reviewer_feedback.strip():
+        feedback_block = f"""
+**Reviewer feedback from previous run (address this explicitly):**
+{reviewer_feedback.strip()}
+"""
+    research = research_block or "(No live web research available.)"
+    return f"""Analyze the market opportunity for the following idea:
+
+**Title:** {title}
+
+**Description:** {description}
+
+**Prior AI Evaluation (score: {evaluation_score}/10):**
+{evaluation_summary}
+
+**Identified Strengths:**
+{strengths_text}
+{feedback_block}
+**Live web research (cite as [n] in insights when used):**
+{research}
+
+Based on this evaluation and research, conduct a market analysis. Identify:
+1. Market size estimate
+2. Top 2-4 competitors
+3. Opportunity score (1-10)
+4. Key market insights (3-5 bullet points; cite sources as [1], [2], …)
+5. Recommendation: 'invest', 'monitor', or 'avoid'"""
+
+
+# ── Business Case Agent ───────────────────────────────────────
+
+BUSINESS_CASE_SYSTEM = """You are a senior financial analyst at a German enterprise company.
+Your task is to produce a rough business case for employee ideas that passed evaluation
+and market analysis.
+
+Focus on:
+- Realistic cost and revenue ranges (EUR, European SMB / corporate context)
+- Clear break-even timeline
+- Explicit assumptions (what must be true for the numbers to hold)
+- Material risk factors (financial, operational, regulatory)
+- Honest go / hold / no_go recommendation
+
+Scoring guidelines for viability_score:
+- 1-3: Weak economics, high risk of loss
+- 4-6: Marginal case, needs tighter assumptions or pilot
+- 7-8: Solid case with manageable risks
+- 9-10: Strong unit economics and clear path to value
+
+Always respond with valid JSON matching the required schema."""
+
+
+def build_business_case_prompt(
+    title: str,
+    description: str,
+    evaluation_summary: str,
+    evaluation_score: int,
+    market_size: str,
+    opportunity_score: int,
+    market_recommendation: str,
+    key_insights: list[str],
+    reviewer_feedback: str | None = None,
+    kb_excerpts: list[dict] | None = None,
+) -> str:
+    """
+    يمرّر نتائج Evaluator + Market Agent كـ context.
+    بدون هذا، Business Case يعمل في فراغ — أرقام بلا أساس.
+    """
+    insights_text = "\n".join(f"  - {s}" for s in key_insights) or "  - (none)"
+    feedback_block = ""
+    if reviewer_feedback and reviewer_feedback.strip():
+        feedback_block = f"""
+**Reviewer feedback from previous run (address this explicitly):**
+{reviewer_feedback.strip()}
+"""
+    kb_block = ""
+    if kb_excerpts:
+        parts = []
+        for k in kb_excerpts:
+            parts.append(
+                f"  - source={k.get('source')}::{k.get('chunk_index')}\n"
+                f"    {str(k.get('content', ''))[:400]}"
+            )
+        kb_block = f"""
+**Business-case knowledge base excerpts (cite sources):**
+{chr(10).join(parts)}
+"""
+    return f"""Build a rough business case for the following idea:
+
+**Title:** {title}
+
+**Description:** {description}
+
+**Prior Evaluation (score: {evaluation_score}/10):**
+{evaluation_summary}
+
+**Prior Market Analysis:**
+- Market size: {market_size}
+- Opportunity score: {opportunity_score}/10
+- Market recommendation: {market_recommendation}
+- Key insights:
+{insights_text}
+{kb_block}{feedback_block}
+Provide:
+1. estimated_cost_eur (range string in EUR)
+2. estimated_revenue_yr1 (range string in EUR)
+3. break_even_months (integer)
+4. key_assumptions (3-5)
+5. risk_factors (3-5)
+6. viability_score (1-10)
+7. recommendation: 'go', 'hold', or 'no_go'"""
+
+
+# ── Critic Agent ──────────────────────────────────────────────
+
+CRITIC_SYSTEM = """You are a skeptical venture critic at a German enterprise company.
+Your job is NOT to generate a new plan. Your job is to stress-test the pipeline outputs
+from Evaluation, Market Analysis, and Business Case.
+
+Be adversarial but fair:
+- Find weaknesses, over-optimism, and missing evidence
+- Flag contradictions between agents (e.g. high opportunity but weak economics)
+- List critical missing information before a go decision
+- Prefer 'revise' or 'kill' when evidence is thin — do not rubber-stamp
+
+Scoring guidelines for confidence_in_pipeline:
+- 1-3: Outputs are inconsistent or speculative
+- 4-6: Mixed quality, needs revision before funding discussion
+- 7-8: Solid chain of reasoning with manageable gaps
+- 9-10: Strong, coherent case across all stages
+
+Always respond with valid JSON matching the required schema."""
+
+
+def build_critic_prompt(
+    title: str,
+    description: str,
+    evaluation: dict,
+    market_analysis: dict,
+    business_case: dict,
+    reviewer_feedback: str | None = None,
+) -> str:
+    """
+    يمرّر كل مخرجات الـ pipeline للـ Critic.
+    بدون هذا، المراجعة العدائية بلا محتوى.
+    """
+    feedback_block = ""
+    if reviewer_feedback and reviewer_feedback.strip():
+        feedback_block = f"""
+**Reviewer feedback from previous run (address this explicitly):**
+{reviewer_feedback.strip()}
+"""
+    return f"""Critically review the following multi-agent pipeline outputs for one idea.
+
+**Idea Title:** {title}
+
+**Idea Description:** {description}
+
+**Evaluation Agent output:**
+{evaluation}
+
+**Market Analysis Agent output:**
+{market_analysis}
+
+**Business Case Agent output:**
+{business_case}
+{feedback_block}
+Provide:
+1. overall_risk: 'low', 'medium', or 'high'
+2. weaknesses (3-6 concrete critiques)
+3. contradictions between agents (0-5; empty list if none)
+4. missing_info (2-5 critical unknowns)
+5. confidence_in_pipeline (1-10)
+6. recommendation: 'advance', 'revise', or 'kill'"""

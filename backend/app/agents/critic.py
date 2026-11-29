@@ -1,0 +1,148 @@
+"""
+Critic Agent — LangGraph Graph
+================================
+
+Adversarial reviewer على مخرجات Evaluator + Market + Business Case.
+START → [critique] → [human_approval] → [finalize] → END
+"""
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
+from pydantic import BaseModel, Field
+
+from app.agents.state import CriticOutput, CriticState
+from app.llm.langfuse_client import create_span, create_trace, log_generation
+from app.llm.prompts import CRITIC_SYSTEM, build_critic_prompt
+from app.llm.wrapper import LLMAllProvidersFailed, call_llm_mock, call_llm_structured
+
+
+class CriticResult(BaseModel):
+    overall_risk:           str       = Field(..., pattern="^(low|medium|high)$")
+    weaknesses:             list[str] = Field(..., description="3-6 concrete weaknesses")
+    contradictions:         list[str] = Field(default_factory=list)
+    missing_info:           list[str] = Field(..., description="2-5 missing items")
+    confidence_in_pipeline: int       = Field(..., ge=1, le=10)
+    recommendation:         str       = Field(..., pattern="^(advance|revise|kill)$")
+
+
+async def critique_node(state: CriticState) -> dict:
+    evaluation = state.get("evaluation") or {}
+    market     = state.get("market_analysis") or {}
+    business   = state.get("business_case") or {}
+
+    trace_ctx = create_trace(
+        name="critic",
+        idea_id=state["idea_id"],
+        user_id=state["owner_id"],
+        stage_run_id=state["stage_run_id"],
+        metadata={"title": state["title"][:100]},
+    )
+    span = create_span(
+        trace_ctx=trace_ctx,
+        name="critique_node",
+        metadata={"title": state["title"][:100]},
+    )
+    span_id = span.id if span else None
+
+    user_prompt = build_critic_prompt(
+        title=state["title"],
+        description=state["description"],
+        evaluation=evaluation,
+        market_analysis=market,
+        business_case=business,
+        reviewer_feedback=state.get("reviewer_feedback"),
+    )
+
+    try:
+        result, log = await call_llm_structured(
+            system_prompt=CRITIC_SYSTEM,
+            user_prompt=user_prompt,
+            output_schema=CriticResult,
+            timeout_secs=45,
+        )
+    except LLMAllProvidersFailed as exc:
+        print(f"⚠️  Critic agent: all providers failed, using mock. Errors: {exc.errors}")
+        result, log = await call_llm_mock(
+            output_schema=CriticResult,
+            title=state["title"],
+        )
+
+    data = result.model_dump()
+    critique: CriticOutput = {
+        "overall_risk":           data["overall_risk"],
+        "weaknesses":             data["weaknesses"],
+        "contradictions":         data["contradictions"],
+        "missing_info":           data["missing_info"],
+        "confidence_in_pipeline": data["confidence_in_pipeline"],
+        "recommendation":         data["recommendation"],
+    }
+
+    if trace_ctx:
+        log_generation(
+            trace_ctx=trace_ctx,
+            span_id=span_id,
+            name="llm_critic",
+            model=log.model,
+            provider=log.provider,
+            prompt_input=f"SYSTEM:\n{CRITIC_SYSTEM}\n\nUSER:\n{user_prompt}",
+            output=str(critique),
+            tokens_in=log.tokens_in,
+            tokens_out=log.tokens_out,
+            cost_eur=log.cost_eur,
+            latency_ms=log.latency_ms,
+            is_mock=(log.provider == "mock"),
+        )
+        if span:
+            span.end()
+
+    print(
+        f"🔎 Critic [{log.provider}/{log.model}] "
+        f"'{state['title'][:40]}' → confidence={critique['confidence_in_pipeline']} "
+        f"risk={critique['overall_risk']} ({log.latency_ms}ms)"
+    )
+
+    return {
+        "critique": critique,
+        "llm_call_log": {
+            "stage_run_id":  state["stage_run_id"],
+            "provider":      log.provider,
+            "model":         log.model,
+            "tokens_in":     log.tokens_in,
+            "tokens_out":    log.tokens_out,
+            "cost_eur":      log.cost_eur,
+            "latency_ms":    log.latency_ms,
+            "status":        log.status,
+            "error_message": log.error_message,
+        },
+        "langfuse_trace_id": trace_ctx.trace_id if trace_ctx else None,
+    }
+
+
+def human_approval_node(state: CriticState) -> dict:
+    decision = interrupt({
+        "prompt":     "Please review the critic report and decide:",
+        "critique":   state["critique"],
+        "idea_title": state["title"],
+    })
+    return {
+        "human_decision": decision.get("decision"),
+        "human_comment":  decision.get("comment", ""),
+    }
+
+
+def finalize_node(state: CriticState) -> dict:
+    decision = state.get("human_decision", "unknown")
+    print(f"✅ Critic decision for '{state['title'][:40]}': {decision}")
+    return {}
+
+
+def build_critic_graph(checkpointer):
+    builder = StateGraph(CriticState)
+    builder.add_node("critique",       critique_node)
+    builder.add_node("human_approval", human_approval_node)
+    builder.add_node("finalize",       finalize_node)
+    builder.add_edge(START,            "critique")
+    builder.add_edge("critique",       "human_approval")
+    builder.add_edge("human_approval", "finalize")
+    builder.add_edge("finalize",       END)
+    return builder.compile(checkpointer=checkpointer)

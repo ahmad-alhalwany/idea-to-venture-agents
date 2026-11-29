@@ -1,0 +1,255 @@
+"""
+LangGraph States — كل الـ agents في مكان واحد
+================================================
+
+لماذا TypedDict وليس Pydantic؟
+    LangGraph يتطلب TypedDict لأنه يحتاج أن يقرأ ويكتب
+    في الـ state كـ dict عادي (للـ checkpointing).
+    Pydantic يعمل مع LangGraph لكن TypedDict أبسط وأسرع.
+
+    ما هو الـ state؟
+    مجموع كل المعلومات التي يحتاجها الـ graph في أي نقطة.
+    كل node يقرأ منه ويكتب فيه — مثل shared memory.
+
+نمط التصميم (مهم للمقابلة):
+    كل Agent له:
+    - Output TypedDict (ما يُنتجه الـ LLM)
+    - State TypedDict  (كل ما يحتاجه الـ graph)
+    - State يتضمن Output من الـ agents السابقين
+      (هكذا يبني كل agent على نتيجة من قبله)
+"""
+
+from typing import Optional, TypedDict
+
+
+# ══════════════════════════════════════════════════════════════
+# Intake Agent
+# ══════════════════════════════════════════════════════════════
+
+class IntakeOutput(TypedDict):
+    """فحص اكتمال الفكرة قبل التقييم."""
+    is_complete:            bool
+    clarifying_questions:   list[str]
+    missing_aspects:        list[str]
+    readiness_notes:        str
+    recommendation:         str   # "ready" | "needs_clarification"
+
+
+class IntakeState(TypedDict):
+    idea_id:      str
+    owner_id:     str
+    stage_run_id: str
+    title:        str
+    description:  str
+    reviewer_feedback: Optional[str]  # إجابات توضيحية عند edit
+
+    intake_result:     Optional[IntakeOutput]
+    llm_call_log:      Optional[dict]
+    human_decision:    Optional[str]
+    human_comment:     Optional[str]
+    error:             Optional[str]
+    langfuse_trace_id: Optional[str]
+
+
+class EvaluationOutput(TypedDict):
+    """
+    الناتج المنظَّم من LLM.
+    نستخدم Pydantic مع LLM لاحقاً — هنا TypedDict لأنه داخل state.
+    """
+    score: int               # 1-10: كم هذه الفكرة واعدة؟
+    summary: str             # ملخص التقييم بجملة أو جملتين
+    strengths: list[str]     # نقاط القوة
+    weaknesses: list[str]    # نقاط الضعف
+    recommendation: str      # "proceed" أو "reject"
+    # RAG (يُحقَن بعد الاسترجاع — ليس بالضرورة من الـ LLM)
+    similar_idea_ids: list[str]
+    kb_sources: list[str]
+
+
+class EvaluatorState(TypedDict):
+    """
+    الـ state الكاملة للـ Evaluator graph.
+    تُحفظ في الـ checkpointer في PostgreSQL.
+
+    المتغيرات التي تبدأ None وتُملأ أثناء التشغيل:
+        evaluation      → يُملأ بعد node "evaluate"
+        llm_call_log    → بيانات استدعاء الـ LLM (للـ DB logging)
+        human_decision  → يُملأ بعد interrupt() وموافقة البشر
+        human_comment   → اختياري، تعليق الـ reviewer
+        error           → إذا فشل أي شيء
+    """
+    # Input — يُمرَّر عند بدء الـ graph
+    idea_id:      str
+    owner_id:     str
+    stage_run_id: str   # للربط مع llm_calls table
+    title:        str
+    description:  str
+    # من يُشغّل الـ agent — لـ RLS على similar ideas
+    viewer_id:    Optional[str]
+    viewer_role:  Optional[str]
+    # تعليق الـ reviewer عند decision=edited → يُمرَّر لإعادة التقييم
+    reviewer_feedback: Optional[str]
+
+    # Output من الـ LLM node
+    evaluation:   Optional[EvaluationOutput]
+
+    # LLM call metadata — تُحفظ في llm_calls table بعد ainvoke()
+    # dict لأن LangGraph checkpointer يتعامل مع dicts بسهولة
+    llm_call_log: Optional[dict]
+
+    # Input من البشر بعد الـ interrupt()
+    human_decision: Optional[str]   # "approved" | "rejected" | "edited"
+    human_comment:  Optional[str]
+
+    # للـ error handling
+    error: Optional[str]
+
+    # Langfuse trace context — يُمرَّر بين nodes لربط الـ spans
+    # None إذا كان Langfuse غير مُهيَّأ (graceful degradation)
+    langfuse_trace_id: Optional[str]
+
+
+# ══════════════════════════════════════════════════════════════
+# Market Analysis Agent
+# ══════════════════════════════════════════════════════════════
+
+class CompetitorInfo(TypedDict):
+    """معلومات عن منافس واحد."""
+    name:        str
+    description: str
+    threat:      str   # "low" | "medium" | "high"
+
+
+class SourceInfo(TypedDict):
+    """مصدر من web search — URL حقيقي من الـ tool وليس اختراع LLM."""
+    title:   str
+    url:     str
+    snippet: str
+
+
+class MarketOutput(TypedDict):
+    """
+    الناتج المنظَّم من Market Analysis Agent.
+
+    market_size:       حجم السوق المقدَّر (string وليس number — المصدر غالباً مقدَّر)
+    top_competitors:   أبرز المنافسين (2-4)
+    opportunity_score: 1-10 كم الفرصة كبيرة؟
+    key_insights:      أهم الاستنتاجات (3-5 نقاط)
+    recommendation:    "invest" | "monitor" | "avoid"
+    sources:           نتائج DuckDuckGo الفعلية (citations)
+    """
+    market_size:       str
+    top_competitors:   list[CompetitorInfo]
+    opportunity_score: int
+    key_insights:      list[str]
+    recommendation:    str
+    sources:           list[SourceInfo]
+
+
+class MarketAnalysisState(TypedDict):
+    """
+    الـ state الكاملة للـ Market Analysis graph.
+
+    الفرق الجوهري عن EvaluatorState:
+        يتضمن `evaluation` (نتيجة الـ agent السابق)
+        هذا هو قلب فكرة Multi-Agent:
+        كل agent يبني على ما أنتجه من قبله.
+    """
+    # Input — نفس الـ Evaluator + نتيجة التقييم
+    idea_id:      str
+    owner_id:     str
+    stage_run_id: str
+    title:        str
+    description:  str
+    evaluation:   Optional[EvaluationOutput]   # ← من الـ Evaluator Agent
+    reviewer_feedback: Optional[str]
+
+    # Output من هذا الـ Agent
+    market_analysis: Optional[MarketOutput]
+    llm_call_log:    Optional[dict]
+
+    # Human approval gate (نفس الـ Pattern)
+    human_decision: Optional[str]
+    human_comment:  Optional[str]
+
+    error:             Optional[str]
+    langfuse_trace_id: Optional[str]
+
+
+# ══════════════════════════════════════════════════════════════
+# Business Case Agent
+# ══════════════════════════════════════════════════════════════
+
+class BusinessCaseOutput(TypedDict):
+    """
+    الناتج المنظَّم من Business Case Agent.
+    تقدير مالي أولي — ليس financial model كامل.
+    """
+    estimated_cost_eur:    str          # e.g. "€80k–120k initial investment"
+    estimated_revenue_yr1: str          # e.g. "€150k–250k year-1 revenue"
+    break_even_months:     int          # أشهر حتى نقطة التعادل
+    key_assumptions:       list[str]
+    risk_factors:          list[str]
+    viability_score:       int          # 1-10
+    recommendation:        str          # "go" | "hold" | "no_go"
+
+
+class BusinessCaseState(TypedDict):
+    """
+    يستقبل evaluation + market_analysis من الوكيلين السابقين.
+    هذا أقصى تراكم context في الـ pipeline حتى الآن.
+    """
+    idea_id:      str
+    owner_id:     str
+    stage_run_id: str
+    title:        str
+    description:  str
+    viewer_id:    Optional[str]
+    viewer_role:  Optional[str]
+    evaluation:      Optional[EvaluationOutput]
+    market_analysis: Optional[MarketOutput]
+    reviewer_feedback: Optional[str]
+
+    business_case:     Optional[BusinessCaseOutput]
+    llm_call_log:      Optional[dict]
+    human_decision:    Optional[str]
+    human_comment:     Optional[str]
+    error:             Optional[str]
+    langfuse_trace_id: Optional[str]
+
+
+# ══════════════════════════════════════════════════════════════
+# Critic Agent
+# ══════════════════════════════════════════════════════════════
+
+class CriticOutput(TypedDict):
+    """
+    مراجعة عدائية لمخرجات الوكلاء السابقين.
+    ليس agent إنتاج — هدفه كشف نقاط الضعف والتناقضات.
+    """
+    overall_risk:            str          # "low" | "medium" | "high"
+    weaknesses:              list[str]
+    contradictions:          list[str]
+    missing_info:            list[str]
+    confidence_in_pipeline:  int          # 1-10
+    recommendation:          str          # "advance" | "revise" | "kill"
+
+
+class CriticState(TypedDict):
+    """يجمع مخرجات Evaluator + Market + Business Case للمراجعة."""
+    idea_id:      str
+    owner_id:     str
+    stage_run_id: str
+    title:        str
+    description:  str
+    evaluation:      Optional[EvaluationOutput]
+    market_analysis: Optional[MarketOutput]
+    business_case:   Optional[BusinessCaseOutput]
+    reviewer_feedback: Optional[str]
+
+    critique:          Optional[CriticOutput]
+    llm_call_log:      Optional[dict]
+    human_decision:    Optional[str]
+    human_comment:     Optional[str]
+    error:             Optional[str]
+    langfuse_trace_id: Optional[str]
