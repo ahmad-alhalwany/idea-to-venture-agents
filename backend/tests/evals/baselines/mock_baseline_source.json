@@ -1,0 +1,1352 @@
+{
+  "prompt_version": "prompts-bb08824a6d1d",
+  "prompts_sha256": "bb08824a6d1deb65b88305c63f09ec698e553f5e556b5d32de65655a1efae7cb",
+  "git_sha": null,
+  "started_at": "2026-11-29T01:38:12.379833+00:00",
+  "has_real_llm": false,
+  "tests": [
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-001]",
+      "outcome": "passed",
+      "duration_s": 4.224,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.836,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.21,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.259,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.234,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.2,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.384,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.211,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.214,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_required_fields[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.196,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.477,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.23,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.257,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.572,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.3,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.328,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.272,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.163,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.362,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_score_and_recommendation[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.173,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.245,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.259,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.251,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.207,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.252,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.221,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.238,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.192,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.233,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_schema_lists_and_money_strings[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.183,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_strong_not_nogo[eval-001]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_strong_not_nogo[eval-002]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_strong_not_nogo[eval-003]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_strong_not_nogo[eval-010]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_weak_not_blind_go[eval-007]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_weak_not_blind_go[eval-008]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_weak_not_blind_go[eval-009]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_business_case.py::test_bc_quality_relative_ordering",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.243,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.277,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.258,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.218,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.806,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.22,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.6,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.209,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.186,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_required_fields[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.291,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.197,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.294,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.261,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.234,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.201,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.279,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.244,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.231,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.182,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_schema_enums_and_ranges[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.348,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_strong_not_kill[eval-001]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_strong_not_kill[eval-002]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_strong_not_kill[eval-003]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_strong_not_kill[eval-010]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_weak_not_blind_advance[eval-007]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_weak_not_blind_advance[eval-008]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_weak_not_blind_advance[eval-009]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_critic.py::test_critic_quality_relative_confidence",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.207,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.244,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.216,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.237,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.166,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.233,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.194,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.264,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.319,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_has_required_fields[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.245,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.181,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.266,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.197,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.275,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.161,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.244,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.2,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.206,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.215,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_score_in_valid_range[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.151,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.22,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.262,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.294,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.187,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.145,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.186,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.233,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.589,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.218,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_recommendation_valid[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.276,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.18,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.252,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.173,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.204,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.161,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.173,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.239,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.204,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.237,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_lists_not_empty[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.203,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.328,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.223,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.199,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.259,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.207,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.372,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.258,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.168,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.239,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_schema_summary_meaningful[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.188,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_strong_ideas_score_high[eval-001]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_strong_ideas_score_high[eval-002]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_strong_ideas_score_high[eval-003]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_strong_ideas_score_high[eval-010]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_weak_ideas_score_low[eval-007]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_weak_ideas_score_low[eval-008]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_weak_ideas_score_low[eval-009]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_quality_relative_ordering",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_evaluator.py::test_latency_acceptable",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.228,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.193,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.254,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.167,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.268,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.173,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.212,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.439,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.311,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_required_fields[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.168,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.264,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.164,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.271,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.163,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.262,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.211,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.213,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.183,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.308,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_recommendation_valid[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.17,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_schema_with_feedback",
+      "outcome": "passed",
+      "duration_s": 3.292,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_quality_vague_needs_clarification",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_quality_strong_often_ready[eval-001]",
+      "outcome": "skipped",
+      "duration_s": 0.008,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_quality_strong_often_ready[eval-002]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_quality_strong_often_ready[eval-003]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_quality_strong_often_ready[eval-010]",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_intake.py::test_intake_quality_feedback_improves_readiness",
+      "outcome": "skipped",
+      "duration_s": 0.001,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.248,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.221,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.249,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.273,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.164,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.283,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.23,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.238,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.175,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_required_fields[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.265,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.232,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.262,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.197,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.267,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.222,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.301,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.268,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.253,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.49,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_score_range[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.338,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.176,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.261,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.274,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.173,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.271,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.155,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.208,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.259,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.179,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_recommendation_valid[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.254,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-001]",
+      "outcome": "passed",
+      "duration_s": 3.178,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-002]",
+      "outcome": "passed",
+      "duration_s": 3.244,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-003]",
+      "outcome": "passed",
+      "duration_s": 3.239,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-004]",
+      "outcome": "passed",
+      "duration_s": 3.21,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-005]",
+      "outcome": "passed",
+      "duration_s": 3.2,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-006]",
+      "outcome": "passed",
+      "duration_s": 3.335,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-007]",
+      "outcome": "passed",
+      "duration_s": 3.214,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-008]",
+      "outcome": "passed",
+      "duration_s": 3.267,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-009]",
+      "outcome": "passed",
+      "duration_s": 3.178,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_schema_competitors_and_insights[eval-010]",
+      "outcome": "passed",
+      "duration_s": 3.406,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_strong_opportunity[eval-001]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_strong_opportunity[eval-002]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_strong_opportunity[eval-003]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_strong_opportunity[eval-010]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_weak_not_blind_invest[eval-007]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_weak_not_blind_invest[eval-008]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_weak_not_blind_invest[eval-009]",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_market_analyst.py::test_market_quality_relative_ordering",
+      "outcome": "skipped",
+      "duration_s": 0.0,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_retrieval.py::test_retrieval_hit_rate_at_3",
+      "outcome": "passed",
+      "duration_s": 0.007,
+      "longrepr": null
+    },
+    {
+      "nodeid": "tests/evals/test_retrieval.py::test_retrieval_schema_fixture_ids_unique",
+      "outcome": "passed",
+      "duration_s": 0.0,
+      "longrepr": null
+    }
+  ],
+  "finished_at": "2026-11-29T01:47:01.768093+00:00",
+  "exitstatus": 0,
+  "summary": {
+    "total": 202,
+    "passed": 163,
+    "failed": 0,
+    "skipped": 39
+  },
+  "metrics": {
+    "mode": "mock",
+    "agents": {
+      "business_case": {
+        "schema_pass_rate": 1.0,
+        "schema_passed": 30,
+        "schema_failed": 0,
+        "schema_skipped": 0,
+        "quality_pass_rate": null,
+        "quality_passed": 0,
+        "quality_failed": 0,
+        "quality_skipped": 7,
+        "ordering_pass_rate": null,
+        "ordering_passed": 0,
+        "ordering_failed": 0,
+        "ordering_skipped": 1,
+        "retrieval_pass_rate": null,
+        "retrieval_passed": 0,
+        "retrieval_failed": 0,
+        "retrieval_skipped": 0
+      },
+      "critic": {
+        "schema_pass_rate": 1.0,
+        "schema_passed": 20,
+        "schema_failed": 0,
+        "schema_skipped": 0,
+        "quality_pass_rate": null,
+        "quality_passed": 0,
+        "quality_failed": 0,
+        "quality_skipped": 8,
+        "ordering_pass_rate": null,
+        "ordering_passed": 0,
+        "ordering_failed": 0,
+        "ordering_skipped": 0,
+        "retrieval_pass_rate": null,
+        "retrieval_passed": 0,
+        "retrieval_failed": 0,
+        "retrieval_skipped": 0
+      },
+      "evaluator": {
+        "schema_pass_rate": 1.0,
+        "schema_passed": 50,
+        "schema_failed": 0,
+        "schema_skipped": 1,
+        "quality_pass_rate": null,
+        "quality_passed": 0,
+        "quality_failed": 0,
+        "quality_skipped": 7,
+        "ordering_pass_rate": null,
+        "ordering_passed": 0,
+        "ordering_failed": 0,
+        "ordering_skipped": 1,
+        "retrieval_pass_rate": null,
+        "retrieval_passed": 0,
+        "retrieval_failed": 0,
+        "retrieval_skipped": 0
+      },
+      "intake": {
+        "schema_pass_rate": 1.0,
+        "schema_passed": 21,
+        "schema_failed": 0,
+        "schema_skipped": 0,
+        "quality_pass_rate": null,
+        "quality_passed": 0,
+        "quality_failed": 0,
+        "quality_skipped": 6,
+        "ordering_pass_rate": null,
+        "ordering_passed": 0,
+        "ordering_failed": 0,
+        "ordering_skipped": 0,
+        "retrieval_pass_rate": null,
+        "retrieval_passed": 0,
+        "retrieval_failed": 0,
+        "retrieval_skipped": 0
+      },
+      "market": {
+        "schema_pass_rate": 1.0,
+        "schema_passed": 40,
+        "schema_failed": 0,
+        "schema_skipped": 0,
+        "quality_pass_rate": null,
+        "quality_passed": 0,
+        "quality_failed": 0,
+        "quality_skipped": 7,
+        "ordering_pass_rate": null,
+        "ordering_passed": 0,
+        "ordering_failed": 0,
+        "ordering_skipped": 1,
+        "retrieval_pass_rate": null,
+        "retrieval_passed": 0,
+        "retrieval_failed": 0,
+        "retrieval_skipped": 0
+      },
+      "retrieval": {
+        "schema_pass_rate": null,
+        "schema_passed": 0,
+        "schema_failed": 0,
+        "schema_skipped": 0,
+        "quality_pass_rate": null,
+        "quality_passed": 0,
+        "quality_failed": 0,
+        "quality_skipped": 0,
+        "ordering_pass_rate": null,
+        "ordering_passed": 0,
+        "ordering_failed": 0,
+        "ordering_skipped": 0,
+        "retrieval_pass_rate": 1.0,
+        "retrieval_passed": 2,
+        "retrieval_failed": 0,
+        "retrieval_skipped": 0
+      }
+    },
+    "overall": {
+      "schema_pass_rate": 1.0,
+      "quality_pass_rate": null,
+      "ordering_pass_rate": null,
+      "retrieval_pass_rate": 1.0,
+      "schema_ran": 161,
+      "quality_ran": 0,
+      "ordering_ran": 0,
+      "retrieval_ran": 2
+    }
+  }
+}
