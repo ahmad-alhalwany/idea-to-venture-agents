@@ -37,7 +37,8 @@ from app.core.deps import (
 from app.db.models import (
     Approval, ApprovalDecision, Idea, IdeaStage, LlmCall, StageRun, StageRunStatus, User,
 )
-from app.db.session import AsyncSessionLocal, get_db_session
+from app.db.pipeline_ops import advance_stage, bind_thread
+from app.db.session import AsyncSessionLocal, MigrationsSessionLocal, get_db_session
 
 router = APIRouter(prefix="/ideas", tags=["runs"])
 
@@ -181,7 +182,13 @@ async def start_evaluation(
 
         # 3. ربط الـ idea بـ LangGraph thread_id
         thread_id = str(stage_run_id)
-        idea.langgraph_thread_id = thread_id
+        await bind_thread(
+            db,
+            idea_id=idea_id,
+            thread_id=thread_id,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+        )
 
         # نحفظ البيانات قبل الخروج من الـ session
         idea_title = idea.title
@@ -276,12 +283,12 @@ async def _persist_agent_output(stage_run_id: uuid.UUID, agent_out: dict) -> Non
     """
     if not agent_out:
         return
-    async with AsyncSessionLocal() as session:
+    # migrator BYPASSRLS — system write after agent; not a user JWT path
+    async with MigrationsSessionLocal() as session:
         try:
             sr = await session.get(StageRun, stage_run_id)
             if sr is None:
                 return
-            # ادمج مع موجود (لا تمسح feedback سابق إن وُجد)
             existing = dict(sr.agent_output or {})
             existing.update(agent_out)
             sr.agent_output = existing
@@ -298,14 +305,13 @@ async def _mark_stage_run_failed(stage_run_id: uuid.UUID, error: str) -> None:
     لماذا؟
         Priority #4 Operations: فكرة معلّقة على running بدون error_message
         تمنع التشخيص وإعادة المحاولة بوضوح.
-        بدون RLS هنا — نفس نمط _persist_agent_output (ops write داخلي).
+        System write عبر migrator (BYPASSRLS) — ليس مسار JWT.
     """
-    async with AsyncSessionLocal() as session:
+    async with MigrationsSessionLocal() as session:
         try:
             sr = await session.get(StageRun, stage_run_id)
             if sr is None:
                 return
-            # لا نكتب فوق قرار بشري نهائي
             if sr.status in (
                 StageRunStatus.APPROVED.value,
                 StageRunStatus.REJECTED.value,
@@ -476,17 +482,25 @@ async def decide_on_intake(
         )).scalar_one_or_none()
 
         if body.decision == ApprovalDecision.APPROVED:
-            idea.current_stage = IdeaStage.EVALUATION.value
+            to_stage = IdeaStage.EVALUATION.value
             new_status = "approved"
             msg = "Intake approved! Ready for AI evaluation."
         elif body.decision == ApprovalDecision.REJECTED:
-            idea.current_stage = IdeaStage.REJECTED.value
+            to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
             msg = "Idea rejected at intake."
         else:
-            idea.current_stage = IdeaStage.INTAKE.value
+            to_stage = IdeaStage.INTAKE.value
             new_status = "edited"
             msg = "Clarifications noted. Re-run intake with the new answers."
+        await advance_stage(
+            db,
+            idea_id=idea_id,
+            from_stage=IdeaStage.INTAKE.value,
+            to_stage=to_stage,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+        )
 
         stage_run = (await db.execute(
             select(StageRun).where(StageRun.id == stage_run_id)
@@ -577,7 +591,13 @@ async def intake_stream(
                 db.add(stage_run)
                 await db.flush()
                 stage_run_id = stage_run.id
-                idea.langgraph_thread_id = str(stage_run_id)
+                await bind_thread(
+                    db,
+                    idea_id=idea_id,
+                    thread_id=str(stage_run_id),
+                    actor_id=current_user.id,
+                    actor_role=current_user.role,
+                )
                 idea_title = idea.title
                 idea_desc  = idea.description
 
@@ -733,17 +753,25 @@ async def decide_on_evaluation(
         )).scalar_one_or_none()
 
         if body.decision == ApprovalDecision.APPROVED:
-            idea.current_stage = IdeaStage.MARKET_ANALYSIS.value
+            to_stage = IdeaStage.MARKET_ANALYSIS.value
             new_status = "approved"
             msg = "Idea approved! Moving to market analysis."
         elif body.decision == ApprovalDecision.REJECTED:
-            idea.current_stage = IdeaStage.REJECTED.value
+            to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
             msg = "Idea rejected."
         else:
-            idea.current_stage = IdeaStage.EVALUATION.value
+            to_stage = IdeaStage.EVALUATION.value
             new_status = "edited"
             msg = "Edit requested. Re-run evaluation with reviewer feedback."
+        await advance_stage(
+            db,
+            idea_id=idea_id,
+            from_stage=IdeaStage.EVALUATION.value,
+            to_stage=to_stage,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+        )
 
         stage_run = (await db.execute(
             select(StageRun).where(StageRun.id == stage_run_id)
@@ -870,17 +898,25 @@ async def decide_on_market(
         )).scalar_one_or_none()
 
         if body.decision == ApprovalDecision.APPROVED:
-            idea.current_stage = IdeaStage.BUSINESS_CASE.value
+            to_stage = IdeaStage.BUSINESS_CASE.value
             new_status = "approved"
             msg = "Market analysis approved! Moving to business case."
         elif body.decision == ApprovalDecision.REJECTED:
-            idea.current_stage = IdeaStage.REJECTED.value
+            to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
             msg = "Market analysis rejected."
         else:
-            idea.current_stage = IdeaStage.MARKET_ANALYSIS.value
+            to_stage = IdeaStage.MARKET_ANALYSIS.value
             new_status = "edited"
             msg = "Edit requested. Re-run market analysis with reviewer feedback."
+        await advance_stage(
+            db,
+            idea_id=idea_id,
+            from_stage=IdeaStage.MARKET_ANALYSIS.value,
+            to_stage=to_stage,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+        )
 
         stage_run = (await db.execute(
             select(StageRun).where(StageRun.id == stage_run_id)
@@ -1005,17 +1041,25 @@ async def decide_on_business_case(
         )).scalar_one_or_none()
 
         if body.decision == ApprovalDecision.APPROVED:
-            idea.current_stage = IdeaStage.CRITIC.value
+            to_stage = IdeaStage.CRITIC.value
             new_status = "approved"
             msg = "Business case approved! Moving to critic review."
         elif body.decision == ApprovalDecision.REJECTED:
-            idea.current_stage = IdeaStage.REJECTED.value
+            to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
             msg = "Business case rejected."
         else:
-            idea.current_stage = IdeaStage.BUSINESS_CASE.value
+            to_stage = IdeaStage.BUSINESS_CASE.value
             new_status = "edited"
             msg = "Edit requested. Re-run business case with reviewer feedback."
+        await advance_stage(
+            db,
+            idea_id=idea_id,
+            from_stage=IdeaStage.BUSINESS_CASE.value,
+            to_stage=to_stage,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+        )
 
         stage_run = (await db.execute(
             select(StageRun).where(StageRun.id == stage_run_id)
@@ -1140,17 +1184,25 @@ async def decide_on_critic(
         )).scalar_one_or_none()
 
         if body.decision == ApprovalDecision.APPROVED:
-            idea.current_stage = IdeaStage.VENTURE_READY.value
+            to_stage = IdeaStage.VENTURE_READY.value
             new_status = "approved"
             msg = "Critic review approved! Idea is venture-ready."
         elif body.decision == ApprovalDecision.REJECTED:
-            idea.current_stage = IdeaStage.REJECTED.value
+            to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
             msg = "Critic review rejected the idea."
         else:
-            idea.current_stage = IdeaStage.CRITIC.value
+            to_stage = IdeaStage.CRITIC.value
             new_status = "edited"
             msg = "Edit requested. Re-run critic with reviewer feedback."
+        await advance_stage(
+            db,
+            idea_id=idea_id,
+            from_stage=IdeaStage.CRITIC.value,
+            to_stage=to_stage,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+        )
 
         stage_run = (await db.execute(
             select(StageRun).where(StageRun.id == stage_run_id)
@@ -1272,7 +1324,13 @@ async def critic_stream(
                 stage_run_id = stage_run.id
                 idea_title   = idea.title
                 idea_desc    = idea.description
-                idea.langgraph_thread_id = str(stage_run_id)
+                await bind_thread(
+                    db,
+                    idea_id=idea_id,
+                    thread_id=str(stage_run_id),
+                    actor_id=current_user.id,
+                    actor_role=current_user.role,
+                )
 
             yield sse(
                 "started",
@@ -1435,7 +1493,13 @@ async def business_stream(
                 stage_run_id = stage_run.id
                 idea_title   = idea.title
                 idea_desc    = idea.description
-                idea.langgraph_thread_id = str(stage_run_id)
+                await bind_thread(
+                    db,
+                    idea_id=idea_id,
+                    thread_id=str(stage_run_id),
+                    actor_id=current_user.id,
+                    actor_role=current_user.role,
+                )
 
             yield sse(
                 "started",
@@ -1592,7 +1656,13 @@ async def market_stream(
                 stage_run_id  = stage_run.id
                 idea_title    = idea.title
                 idea_desc     = idea.description
-                idea.langgraph_thread_id = str(stage_run_id)
+                await bind_thread(
+                    db,
+                    idea_id=idea_id,
+                    thread_id=str(stage_run_id),
+                    actor_id=current_user.id,
+                    actor_role=current_user.role,
+                )
 
             yield sse(
                 "started",
@@ -1731,7 +1801,13 @@ async def evaluate_stream(
                 db.add(stage_run)
                 await db.flush()
                 stage_run_id = stage_run.id
-                idea.langgraph_thread_id = str(stage_run_id)
+                await bind_thread(
+                    db,
+                    idea_id=idea_id,
+                    thread_id=str(stage_run_id),
+                    actor_id=current_user.id,
+                    actor_role=current_user.role,
+                )
                 idea_title       = idea.title
                 idea_description = idea.description
 

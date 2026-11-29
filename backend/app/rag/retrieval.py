@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.pipeline_ops import set_embedding
 from app.db.session import RLSContext, get_db_session
 from app.rag.embeddings import embed_with_meta, format_vector_literal
 
@@ -44,22 +45,21 @@ async def embed_and_store_idea(
     idea,
     *,
     force_mock: bool = False,
+    actor_id: uuid.UUID | None = None,
+    actor_role: str = "owner",
 ) -> list[float]:
     blob = f"{idea.title}\n\n{idea.description}"
     result = await embed_with_meta(
         blob, force_mock=force_mock, task="search_document"
     )
     lit = format_vector_literal(result.vector)
-    await session.execute(
-        text(
-            """
-            UPDATE ideas
-            SET embedding = CAST(:emb AS vector),
-                embedding_model = :model
-            WHERE id = :id
-            """
-        ),
-        {"emb": lit, "model": result.model, "id": idea.id},
+    await set_embedding(
+        session,
+        idea_id=idea.id,
+        embedding_literal=lit,
+        model=result.model,
+        actor_id=actor_id or idea.owner_id,
+        actor_role=actor_role,
     )
     return result.vector
 

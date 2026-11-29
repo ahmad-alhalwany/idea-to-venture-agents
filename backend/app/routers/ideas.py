@@ -62,7 +62,12 @@ async def create_idea(
         # RAG: store embedding (Ollama nomic-embed-text, mock fallback)
         from app.rag.retrieval import embed_and_store_idea
 
-        await embed_and_store_idea(db, idea)
+        await embed_and_store_idea(
+            db,
+            idea,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+        )
         await db.refresh(idea)
         return IdeaResponse.model_validate(idea)
 
