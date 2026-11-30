@@ -29,6 +29,7 @@ from app.llm.prompts import (
     build_market_search_queries_prompt,
 )
 from app.agents.idea_context import build_idea_context
+from app.agents.market_citations import ensure_insights_grounded
 from app.llm.wrapper import call_llm_structured, configured_provider_chain
 from app.tools.web_search import SearchHit, format_hits_for_prompt, search_web
 
@@ -87,7 +88,10 @@ class MarketAnalysisResult(BaseModel):
     opportunity_score: int = Field(..., ge=1, le=10, description="1-10")
     key_insights: list[str] = Field(
         default_factory=list,
-        description="2-4 short insights; cite [1]/[2] when using research",
+        description=(
+            "2-4 short insights; EACH must cite [n] from research OR start with "
+            "'assumption:'"
+        ),
     )
     recommendation: str = Field(
         ...,
@@ -162,27 +166,31 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
     if not search_queries:
         search_queries = [f"{state['description'][:80]} market competitors Europe"]
 
-    # 3. Live web research لكل query — قبل تحليل السوق
+    # 3. Live web research لكل query — فلترة إعلانات + نتائج غير ذات صلة
+    search_context = f"{state['title']} {state['description']}"
     hits: list[SearchHit] = []
     seen_urls: set[str] = set()
     for q in search_queries:
-        for h in await search_web(q, max_results=3):
+        for h in await search_web(q, max_results=4, context=search_context):
             if h.url in seen_urls:
                 continue
             seen_urls.add(h.url)
             hits.append(h)
         if len(hits) >= 8:
             break
-    hits = hits[:8]
     # Local models (Ollama) choke on long research blocks — keep snippets short
+    # IMPORTANT: sources list MUST match what the LLM saw (citation index alignment)
     compact = "ollama" in configured_provider_chain()
+    prompt_cap = 4 if compact else 8
+    prompt_hits = hits[:prompt_cap]
     research_block = format_hits_for_prompt(
-        hits,
-        max_hits=4 if compact else 8,
+        prompt_hits,
+        max_hits=prompt_cap,
         max_snippet=120 if compact else 280,
     )
     print(
-        f"🔎 Market web search: {len(hits)} hit(s) from {len(search_queries)} quer(y/ies)"
+        f"🔎 Market web search: {len(prompt_hits)} hit(s) shown "
+        f"(raw kept {len(hits)}) from {len(search_queries)} quer(y/ies)"
         f"{' [compact for ollama]' if compact else ''}"
     )
 
@@ -217,6 +225,11 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
     if result_dict.get("market_size_is_assumption") and "assumption" not in market_size.lower():
         market_size = f"{market_size} (assumption)"
 
+    grounded_insights = ensure_insights_grounded(
+        result_dict.get("key_insights") or [],
+        max_source_n=len(prompt_hits),
+    )
+
     market_analysis: MarketOutput = {
         "market_size":       market_size,
         "top_competitors":   [
@@ -228,12 +241,13 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
             for c in result_dict["top_competitors"]
         ],
         "opportunity_score": result_dict["opportunity_score"],
-        "key_insights":      result_dict["key_insights"],
+        "key_insights":      grounded_insights,
         "recommendation":    result_dict["recommendation"],
         "search_queries":    search_queries,
+        # Same order/count as research_block indices [1]..[n]
         "sources": [
             {"title": h.title, "url": h.url, "snippet": h.snippet}
-            for h in hits
+            for h in prompt_hits
         ],
     }
 

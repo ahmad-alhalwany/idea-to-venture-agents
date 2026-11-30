@@ -157,7 +157,8 @@ Focus on:
 - SHORT market_size text (one line, e.g. "~€400-600M Europe AP automation") — never long paragraphs
 - Set market_size_is_assumption=true unless a research snippet states a hard figure
 - Competitors from research when possible (do not invent fake URLs)
-- 2-4 short key_insights; cite [1]/[2] when using research
+- 2-4 short key_insights — HARD RULE: every insight MUST either cite a research
+  number like [1] or [2], OR start with "assumption:" (no bare claims)
 
 Scoring guidelines for opportunity_score:
 - 1-3: Saturated market, no clear differentiation possible
@@ -247,7 +248,7 @@ Based on this evaluation and research, conduct a market analysis. Identify:
 2. market_size_is_assumption — true/false
 3. top_competitors — 2-4 items with name, description, threat
 4. opportunity_score (1-10)
-5. key_insights — 2-4 short bullets; cite [1], [2] when used
+5. key_insights — 2-4 short bullets; EACH must include [n] OR start with assumption:
 6. recommendation — invest | monitor | avoid
 Use those exact JSON field names; keep the JSON compact."""
 

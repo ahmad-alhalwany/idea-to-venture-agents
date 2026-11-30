@@ -18,6 +18,7 @@ AGENT_FROM_FILE = {
     "test_critic.py": "critic",
     "test_intake.py": "intake",
     "test_retrieval.py": "retrieval",
+    "test_regression_cases.py": "regression",
 }
 
 

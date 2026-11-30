@@ -113,6 +113,20 @@ async def test_market_schema_competitors_and_insights(idea: EvalIdea):
         assert c.name.strip(), "Competitor name empty"
 
 
+@pytest.mark.eval
+@pytest.mark.parametrize("idea", EVAL_IDEAS, ids=[i.id for i in EVAL_IDEAS])
+async def test_market_schema_insights_grounded_after_postprocess(idea: EvalIdea):
+    """Bare insights from the model must become assumption: when no research cites."""
+    from app.agents.market_citations import ensure_insights_grounded, insight_is_grounded
+
+    result = await analyze_market(idea)
+    # analyze_market path here has no live hits → max_source_n=0
+    grounded = ensure_insights_grounded(result.key_insights, max_source_n=0)
+    assert grounded
+    for insight in grounded:
+        assert insight_is_grounded(insight, max_source_n=0), insight
+
+
 # ── Quality Tests (real LLM) ──────────────────────────────────
 
 @pytest.mark.eval

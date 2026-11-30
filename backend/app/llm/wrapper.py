@@ -720,9 +720,9 @@ async def call_llm_mock(
             ],
             "opportunity_score": 7,
             "key_insights": [
-                "Market growing at 15% CAGR",
-                "No dominant player in enterprise segment",
-                "GDPR compliance is a key differentiator in EU",
+                "assumption: Market growing at 15% CAGR",
+                "assumption: No dominant player in enterprise segment",
+                "assumption: GDPR compliance is a key differentiator in EU",
             ],
             "recommendation": "invest",
         }
