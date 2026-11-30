@@ -118,14 +118,27 @@ export interface MarketOutput {
   sources?: MarketSource[];
 }
 
+export interface BusinessCostItem {
+  name: string;
+  amount_eur: number;
+  source: "owner" | "market" | "assumption" | string;
+}
+
 export interface BusinessCaseOutput {
   estimated_cost_eur: string;
   estimated_revenue_yr1: string;
-  break_even_months: number;
+  /** null when cumulative revenue never covers cost within the horizon */
+  break_even_months: number | null;
   key_assumptions: string[];
   risk_factors: string[];
   viability_score: number;
   recommendation: "go" | "hold" | "no_go";
+  price_per_month?: number;
+  price_source?: string;
+  customers_by_month?: number[];
+  cost_items?: BusinessCostItem[];
+  /** Always "python" for computed totals */
+  computed_by?: string;
 }
 
 export interface CriticOutput {

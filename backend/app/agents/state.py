@@ -203,24 +203,35 @@ class MarketAnalysisState(TypedDict):
 # Business Case Agent
 # ══════════════════════════════════════════════════════════════
 
+class CostItemInfo(TypedDict):
+    name: str
+    amount_eur: float
+    source: str  # owner | market | assumption
+
+
 class BusinessCaseOutput(TypedDict):
     """
-    الناتج المنظَّم من Business Case Agent.
-    تقدير مالي أولي — ليس financial model كامل.
+    الناتج: افتراضات من الـ LLM + أرقام محسوبة في Python.
+    estimated_* و break_even_months دائماً من compute_finance().
     """
-    estimated_cost_eur:    str          # e.g. "€80k–120k initial investment"
-    estimated_revenue_yr1: str          # e.g. "€150k–250k year-1 revenue"
-    break_even_months:     int          # أشهر حتى نقطة التعادل
+    estimated_cost_eur:    str
+    estimated_revenue_yr1: str
+    break_even_months:     Optional[int]  # None = not within customers_by_month horizon
     key_assumptions:       list[str]
     risk_factors:          list[str]
-    viability_score:       int          # 1-10
-    recommendation:        str          # "go" | "hold" | "no_go"
+    viability_score:       int
+    recommendation:        str  # "go" | "hold" | "no_go"
+    # Structured assumptions (audit / UI)
+    price_per_month:       float
+    price_source:          str
+    customers_by_month:    list[int]
+    cost_items:            list[CostItemInfo]
+    computed_by:           str  # always "python"
 
 
 class BusinessCaseState(TypedDict):
     """
-    يستقبل evaluation + market_analysis من الوكيلين السابقين.
-    هذا أقصى تراكم context في الـ pipeline حتى الآن.
+    يستقبل evaluation + market_analysis + owner_answers.
     """
     idea_id:      str
     owner_id:     str
@@ -231,6 +242,7 @@ class BusinessCaseState(TypedDict):
     viewer_role:  Optional[str]
     evaluation:      Optional[EvaluationOutput]
     market_analysis: Optional[MarketOutput]
+    owner_answers:     Optional[str]
     reviewer_feedback: Optional[str]
 
     business_case:     Optional[BusinessCaseOutput]

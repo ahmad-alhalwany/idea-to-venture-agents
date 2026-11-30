@@ -2,9 +2,10 @@
 Business Case Agent — LangGraph Graph
 =======================================
 
-نفس البنية: START → [build_case] → [human_approval] → [finalize] → END
+START → [build_case] → [human_approval] → [finalize] → END
 
-الفرق: يستقبل evaluation + market_analysis من الوكيلين السابقين.
+LLM proposes assumptions only; Python computes revenue / cost / break-even
+(app.agents.finance.compute_finance) so the Critic can audit the arithmetic.
 """
 
 import uuid
@@ -13,6 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from app.agents.finance import CostLine, compute_finance
 from app.agents.state import BusinessCaseOutput, BusinessCaseState
 from app.db.session import RLSContext
 from app.llm.langfuse_client import create_span, create_trace, log_generation
@@ -21,27 +23,47 @@ from app.llm.wrapper import call_llm_structured
 from app.rag.retrieval import retrieve_for_idea
 
 
+class CostItemSchema(BaseModel):
+    name: str = Field(..., description="Cost line name")
+    amount_eur: float = Field(..., ge=0, description="Amount in EUR")
+    source: str = Field(
+        ...,
+        pattern="^(owner|market|assumption)$",
+        description="owner | market | assumption",
+    )
+
+
 class BusinessCaseResult(BaseModel):
-    estimated_cost_eur:    str       = Field(..., description="Initial cost range in EUR")
-    estimated_revenue_yr1: str       = Field(..., description="Year-1 revenue range in EUR")
-    break_even_months:     int       = Field(..., ge=1, le=120, description="Months to break even")
-    key_assumptions:       list[str] = Field(..., description="3-5 key assumptions")
-    risk_factors:          list[str] = Field(..., description="3-5 material risks")
-    viability_score:       int       = Field(..., ge=1, le=10, description="Viability score 1-10")
-    recommendation:        str       = Field(..., pattern="^(go|hold|no_go)$",
-                                             description="go, hold, or no_go")
+    """LLM output = assumptions only. Totals are computed in Python."""
+
+    price_per_month: float = Field(..., gt=0, description="EUR subscription / unit price per month")
+    price_source: str = Field(
+        ...,
+        pattern="^(owner|market|assumption)$",
+        description="Must be owner if the owner stated a price",
+    )
+    customers_by_month: list[int] = Field(
+        ...,
+        min_length=1,
+        max_length=24,
+        description="Active customers each month (prefer 12)",
+    )
+    cost_items: list[CostItemSchema] = Field(..., min_length=1)
+    risk_factors: list[str] = Field(..., description="3-5 material risks")
+    viability_score: int = Field(..., ge=1, le=10)
+    recommendation: str = Field(..., pattern="^(go|hold|no_go)$")
 
 
 async def build_case_node(state: BusinessCaseState) -> dict:
     evaluation = state.get("evaluation") or {}
-    market     = state.get("market_analysis") or {}
+    market = state.get("market_analysis") or {}
 
     eval_summary = evaluation.get("summary", "No prior evaluation")
-    eval_score   = evaluation.get("score", 0)
-    market_size  = market.get("market_size", "Unknown")
-    opp_score    = market.get("opportunity_score", 0)
-    market_reco  = market.get("recommendation", "unknown")
-    insights     = market.get("key_insights", [])
+    eval_score = evaluation.get("score", 0)
+    market_size = market.get("market_size", "Unknown")
+    opp_score = market.get("opportunity_score", 0)
+    market_reco = market.get("recommendation", "unknown")
+    insights = market.get("key_insights", [])
 
     trace_ctx = create_trace(
         name="business_case",
@@ -49,9 +71,9 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         user_id=state["owner_id"],
         stage_run_id=state["stage_run_id"],
         metadata={
-            "title":        state["title"][:100],
-            "eval_score":   eval_score,
-            "opp_score":    opp_score,
+            "title": state["title"][:100],
+            "eval_score": eval_score,
+            "opp_score": opp_score,
         },
     )
     span = create_span(
@@ -94,6 +116,7 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         key_insights=insights,
         reviewer_feedback=state.get("reviewer_feedback"),
         kb_excerpts=kb_payload,
+        owner_answers=state.get("owner_answers"),
     )
 
     result, log = await call_llm_structured(
@@ -102,17 +125,35 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         output_schema=BusinessCaseResult,
         timeout_secs=45,
         mock_title=state["title"],
+        max_tokens=2048,
     )
 
-    data = result.model_dump()
+    finance = compute_finance(
+        price_per_month=result.price_per_month,
+        price_source=result.price_source,
+        customers_by_month=result.customers_by_month,
+        cost_items=[
+            CostLine(name=c.name, amount_eur=c.amount_eur, source=c.source)
+            for c in result.cost_items
+        ],
+    )
+
     business_case: BusinessCaseOutput = {
-        "estimated_cost_eur":    data["estimated_cost_eur"],
-        "estimated_revenue_yr1": data["estimated_revenue_yr1"],
-        "break_even_months":     data["break_even_months"],
-        "key_assumptions":       data["key_assumptions"],
-        "risk_factors":          data["risk_factors"],
-        "viability_score":       data["viability_score"],
-        "recommendation":        data["recommendation"],
+        "estimated_cost_eur": finance.estimated_cost_eur,
+        "estimated_revenue_yr1": finance.estimated_revenue_yr1,
+        "break_even_months": finance.break_even_months,
+        "key_assumptions": finance.key_assumptions,
+        "risk_factors": result.risk_factors,
+        "viability_score": result.viability_score,
+        "recommendation": result.recommendation,
+        "price_per_month": result.price_per_month,
+        "price_source": result.price_source,
+        "customers_by_month": list(result.customers_by_month),
+        "cost_items": [
+            {"name": c.name, "amount_eur": c.amount_eur, "source": c.source}
+            for c in result.cost_items
+        ],
+        "computed_by": "python",
     }
 
     if trace_ctx:
@@ -133,24 +174,27 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         if span:
             span.end()
 
+    be = business_case["break_even_months"]
+    be_label = f"{be}mo" if be is not None else "none"
     print(
         f"💼 Business Case [{log.provider}/{log.model}] "
         f"'{state['title'][:40]}' → viability={business_case['viability_score']} "
-        f"({log.latency_ms}ms)"
+        f"BE={be_label} computed_by=python ({log.latency_ms}ms)"
     )
 
     return {
-        "business_case":     business_case,
+        "business_case": business_case,
         "llm_call_log": {
-            "stage_run_id":  state["stage_run_id"],
-            "provider":      log.provider,
-            "model":         log.model,
-            "tokens_in":     log.tokens_in,
-            "tokens_out":    log.tokens_out,
-            "cost_eur":      log.cost_eur,
-            "latency_ms":    log.latency_ms,
-            "status":        log.status,
+            "stage_run_id": state["stage_run_id"],
+            "provider": log.provider,
+            "model": log.model,
+            "tokens_in": log.tokens_in,
+            "tokens_out": log.tokens_out,
+            "cost_eur": log.cost_eur,
+            "latency_ms": log.latency_ms,
+            "status": log.status,
             "error_message": log.error_message,
+            "finish_reason": log.finish_reason,
         },
         "langfuse_trace_id": trace_ctx.trace_id if trace_ctx else None,
     }
@@ -158,13 +202,13 @@ async def build_case_node(state: BusinessCaseState) -> dict:
 
 def human_approval_node(state: BusinessCaseState) -> dict:
     decision = interrupt({
-        "prompt":         "Please review the business case and decide:",
-        "business_case":  state["business_case"],
-        "idea_title":     state["title"],
+        "prompt": "Please review the business case and decide:",
+        "business_case": state["business_case"],
+        "idea_title": state["title"],
     })
     return {
         "human_decision": decision.get("decision"),
-        "human_comment":  decision.get("comment", ""),
+        "human_comment": decision.get("comment", ""),
     }
 
 
@@ -176,11 +220,11 @@ def finalize_node(state: BusinessCaseState) -> dict:
 
 def build_business_case_graph(checkpointer):
     builder = StateGraph(BusinessCaseState)
-    builder.add_node("build_case",     build_case_node)
+    builder.add_node("build_case", build_case_node)
     builder.add_node("human_approval", human_approval_node)
-    builder.add_node("finalize",       finalize_node)
-    builder.add_edge(START,            "build_case")
-    builder.add_edge("build_case",     "human_approval")
+    builder.add_node("finalize", finalize_node)
+    builder.add_edge(START, "build_case")
+    builder.add_edge("build_case", "human_approval")
     builder.add_edge("human_approval", "finalize")
-    builder.add_edge("finalize",       END)
+    builder.add_edge("finalize", END)
     return builder.compile(checkpointer=checkpointer)

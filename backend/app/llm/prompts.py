@@ -255,15 +255,15 @@ Use those exact JSON field names; keep the JSON compact."""
 # ── Business Case Agent ───────────────────────────────────────
 
 BUSINESS_CASE_SYSTEM = """You are a senior financial analyst at a German enterprise company.
-Your task is to produce a rough business case for employee ideas that passed evaluation
-and market analysis.
+You do NOT compute totals or break-even. You only propose structured ASSUMPTIONS.
+Python will compute revenue, total cost, and break-even from your assumptions.
 
-Focus on:
-- Realistic cost and revenue ranges (EUR, European SMB / corporate context)
-- Clear break-even timeline
-- Explicit assumptions (what must be true for the numbers to hold)
-- Material risk factors (financial, operational, regulatory)
-- Honest go / hold / no_go recommendation
+Rules:
+- If the owner stated a price (e.g. €49/mo), price_per_month MUST equal that number and price_source MUST be 'owner'.
+- Every cost_item needs source: owner | market | assumption.
+- customers_by_month: 12 integers (customers active that month). Keep growth realistic.
+- Do not invent revenue or break-even fields — they are computed outside the model.
+- Honest go / hold / no_go based on whether the assumptions look viable.
 
 Scoring guidelines for viability_score:
 - 1-3: Weak economics, high risk of loss
@@ -285,10 +285,11 @@ def build_business_case_prompt(
     key_insights: list[str],
     reviewer_feedback: str | None = None,
     kb_excerpts: list[dict] | None = None,
+    owner_answers: str | None = None,
 ) -> str:
     """
-    يمرّر نتائج Evaluator + Market Agent كـ context.
-    بدون هذا، Business Case يعمل في فراغ — أرقام بلا أساس.
+    يمرّر نتائج Evaluator + Market + owner_answers كـ context.
+    الأرقام النهائية تُحسب في Python من الافتراضات.
     """
     insights_text = "\n".join(f"  - {s}" for s in key_insights) or "  - (none)"
     feedback_block = ""
@@ -296,6 +297,14 @@ def build_business_case_prompt(
         feedback_block = f"""
 **Reviewer feedback from previous run (address this explicitly):**
 {reviewer_feedback.strip()}
+"""
+    owner_block = ""
+    if owner_answers and owner_answers.strip():
+        owner_block = f"""
+**Owner answers (from Intake clarifications — authoritative for stated prices/volumes):**
+{owner_answers.strip()}
+
+If the owner stated a subscription/price, price_per_month must match it and price_source=owner.
 """
     kb_block = ""
     if kb_excerpts:
@@ -309,12 +318,12 @@ def build_business_case_prompt(
 **Business-case knowledge base excerpts (cite sources):**
 {chr(10).join(parts)}
 """
-    return f"""Build a rough business case for the following idea:
+    return f"""Propose financial ASSUMPTIONS for the following idea (do not compute totals):
 
 **Title:** {title}
 
 **Description:** {description}
-
+{owner_block}
 **Prior Evaluation (score: {evaluation_score}/10):**
 {evaluation_summary}
 
@@ -325,14 +334,14 @@ def build_business_case_prompt(
 - Key insights:
 {insights_text}
 {kb_block}{feedback_block}
-Provide:
-1. estimated_cost_eur (range string in EUR)
-2. estimated_revenue_yr1 (range string in EUR)
-3. break_even_months (integer)
-4. key_assumptions (3-5)
+Return JSON fields:
+1. price_per_month (number, EUR)
+2. price_source: owner | market | assumption
+3. customers_by_month (12 integers)
+4. cost_items: [{{name, amount_eur, source}}] — source is owner | market | assumption
 5. risk_factors (3-5)
 6. viability_score (1-10)
-7. recommendation: 'go', 'hold', or 'no_go'"""
+7. recommendation: go | hold | no_go"""
 
 
 # ── Critic Agent ──────────────────────────────────────────────
@@ -344,6 +353,8 @@ from Evaluation, Market Analysis, and Business Case.
 Be adversarial but fair:
 - Find weaknesses, over-optimism, and missing evidence
 - Flag contradictions between agents (e.g. high opportunity but weak economics)
+- Re-check Business Case arithmetic: revenue/cost/break-even are computed in Python from
+  price_per_month, customers_by_month, cost_items — flag impossible break-even claims
 - List critical missing information before a go decision
 - Prefer 'revise' or 'kill' when evidence is thin — do not rubber-stamp
 

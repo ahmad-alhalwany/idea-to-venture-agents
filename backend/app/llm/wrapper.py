@@ -668,14 +668,14 @@ async def call_llm_mock(
             "recommendation": "revise",
         }
     elif "Business" in schema_name:
+        # Assumptions only — Python compute_finance fills totals / break-even
         mock_data = {
-            "estimated_cost_eur": f"[MOCK] €80k–120k initial for '{title[:25]}'",
-            "estimated_revenue_yr1": "[MOCK] €150k–220k year-1 revenue",
-            "break_even_months": 18,
-            "key_assumptions": [
-                "Pilot customers convert within 6 months",
-                "Average contract value ~€25k",
-                "Team of 4 FTE for year 1",
+            "price_per_month": 49.0,
+            "price_source": "assumption",
+            "customers_by_month": [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130],
+            "cost_items": [
+                {"name": "build", "amount_eur": 40000, "source": "assumption"},
+                {"name": "ops_y1", "amount_eur": 15000, "source": "assumption"},
             ],
             "risk_factors": [
                 "Longer sales cycle than assumed",

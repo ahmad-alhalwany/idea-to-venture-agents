@@ -1717,6 +1717,14 @@ async def business_stream(
                     ).order_by(desc(StageRun.started_at))
                 )).scalars().first()
 
+                # Owner clarifications live on intake runs — Business Case must see prices
+                last_intake_run = (await db.execute(
+                    select(StageRun).where(
+                        StageRun.idea_id == idea_id,
+                        StageRun.stage == IdeaStage.INTAKE.value,
+                    ).order_by(desc(StageRun.started_at))
+                )).scalars().first()
+
                 evaluation_data = None
                 if last_eval_run and last_eval_run.agent_output:
                     evaluation_data = last_eval_run.agent_output.get("evaluation")
@@ -1724,6 +1732,12 @@ async def business_stream(
                 market_data = None
                 if last_market_run and last_market_run.agent_output:
                     market_data = last_market_run.agent_output.get("market_analysis")
+
+                owner_answers_data = None
+                if last_intake_run and last_intake_run.agent_output:
+                    raw_oa = last_intake_run.agent_output.get("owner_answers")
+                    if raw_oa and str(raw_oa).strip():
+                        owner_answers_data = str(raw_oa).strip()
 
                 prev_count = (await db.execute(
                     select(func.count()).select_from(StageRun).where(
@@ -1773,6 +1787,7 @@ async def business_stream(
                 "description":       idea_desc,
                 "evaluation":        evaluation_data,
                 "market_analysis":   market_data,
+                "owner_answers":     owner_answers_data,
                 "reviewer_feedback": (feedback.strip() if feedback else None),
                 "business_case":     None,
                 "llm_call_log":      None,
