@@ -1,11 +1,12 @@
-"""Critic send-back: target validation + feedback composition."""
+"""Critic send-back: target validation + feedback composition + stale stages."""
 
 from app.agents.send_back import (
     SEND_BACK_TARGETS,
     compose_send_back_feedback,
     is_valid_send_back_target,
+    stages_after,
 )
-from app.db.models import ApprovalDecision
+from app.db.models import ApprovalDecision, StageRunStatus
 
 
 def test_send_back_targets_are_earlier_than_critic():
@@ -20,6 +21,23 @@ def test_invalid_targets_rejected():
     assert not is_valid_send_back_target("critic")
     assert not is_valid_send_back_target(None)
     assert not is_valid_send_back_target("")
+
+
+def test_stages_after_business_case_marks_critic():
+    assert stages_after("business_case") == ["critic"]
+
+
+def test_stages_after_evaluation_includes_downstream():
+    assert stages_after("evaluation") == [
+        "market_analysis",
+        "business_case",
+        "critic",
+    ]
+
+
+def test_stages_after_unknown_empty():
+    assert stages_after("venture_ready") == []
+    assert stages_after("not_a_stage") == []
 
 
 def test_compose_feedback_includes_critic_and_reviewer():
@@ -44,3 +62,8 @@ def test_compose_feedback_includes_critic_and_reviewer():
 
 def test_approval_decision_enum_has_send_back():
     assert ApprovalDecision.SEND_BACK.value == "send_back"
+
+
+def test_stage_run_status_has_stale():
+    assert StageRunStatus.STALE.value == "stale"
+    assert StageRunStatus.SENT_BACK.value == "sent_back"

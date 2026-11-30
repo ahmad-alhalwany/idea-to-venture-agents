@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS stage_runs (
     idea_id         UUID NOT NULL REFERENCES ideas(id),
     stage           VARCHAR(50) NOT NULL CHECK (stage IN ('intake','evaluation','market_analysis','business_case','critic','venture_ready','rejected')),
     run_number      SMALLINT NOT NULL DEFAULT 1,
-    status          VARCHAR(50) NOT NULL DEFAULT 'running' CHECK (status IN ('running','deciding','done','approved','rejected','edited','failed')),
+    status          VARCHAR(50) NOT NULL DEFAULT 'running' CHECK (status IN ('running','deciding','done','approved','rejected','edited','failed','sent_back','stale')),
     agent_output    JSONB,
     error_message   TEXT,
     started_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS approvals (
     stage_run_id    UUID NOT NULL REFERENCES stage_runs(id),
     idea_id         UUID NOT NULL REFERENCES ideas(id),
     decided_by      UUID NOT NULL REFERENCES users(id),
-    decision        VARCHAR(50) NOT NULL CHECK (decision IN ('approved','rejected','edited')),
+    decision        VARCHAR(50) NOT NULL CHECK (decision IN ('approved','rejected','edited','send_back')),
     comment         TEXT,
     edit_payload    JSONB,
     decided_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()

@@ -36,10 +36,15 @@ from app.agents.clarifications import (
     merge_owner_answers,
 )
 from app.agents.idea_context import extract_owner_price_eur
+from app.agents.override import (
+    agent_recommendation_from_output,
+    is_approve_override,
+)
 from app.agents.send_back import (
     SEND_BACK_TARGETS,
     compose_send_back_feedback,
     is_valid_send_back_target,
+    stages_after,
 )
 from app.core.deps import (
     CurrentUser,
@@ -156,6 +161,8 @@ class PipelineResponse(BaseModel):
     market_analysis: dict | None = None
     business_case:   dict | None = None
     critique:        dict | None = None
+    # مراحل downstream بعد send-back — تُعاد عند وصول الـ pipeline لها
+    stale_stages:    list[str] = []
     # إن وُجد StageRun بحالة running وفيه output → ينتظر موافقة
     awaiting_stage:  str | None = None
     # آخر فشل للمرحلة الحالية — للـ Retry في الـ UI
@@ -520,6 +527,86 @@ async def _load_owner_context(db: AsyncSession, idea_id: uuid.UUID) -> tuple[str
     else:
         price_f = extract_owner_price_eur(answers_s)
     return answers_s, price_f
+
+
+_NON_DISPLAY_STATUSES = frozenset(
+    {
+        StageRunStatus.FAILED.value,
+        StageRunStatus.STALE.value,
+        StageRunStatus.SENT_BACK.value,
+        StageRunStatus.REJECTED.value,
+    }
+)
+
+
+async def _mark_downstream_stale(
+    db: AsyncSession,
+    *,
+    idea_id: uuid.UUID,
+    target_stage: str,
+    exclude_run_id: uuid.UUID | None = None,
+) -> list[str]:
+    """
+    After send-back to target_stage, mark later stages' runs as stale
+    so the UI does not treat old Critic/Market/… outputs as current.
+    Returns the list of stage names that were marked.
+    """
+    marked: list[str] = []
+    for stage in stages_after(target_stage):
+        runs = (
+            await db.execute(
+                select(StageRun).where(
+                    StageRun.idea_id == idea_id,
+                    StageRun.stage == stage,
+                )
+            )
+        ).scalars().all()
+        stage_touched = False
+        for run in runs:
+            if exclude_run_id is not None and run.id == exclude_run_id:
+                continue
+            if run.status in (
+                StageRunStatus.STALE.value,
+                StageRunStatus.FAILED.value,
+                StageRunStatus.REJECTED.value,
+            ):
+                continue
+            run.status = StageRunStatus.STALE.value
+            stage_touched = True
+        if stage_touched:
+            marked.append(stage)
+    return marked
+
+
+def _require_override_comment(
+    *,
+    stage: str,
+    decision: ApprovalDecision,
+    comment: str,
+    agent_output: dict | None,
+) -> dict | None:
+    """
+    If Approve overrides a negative agent reco → comment required.
+    Returns edit_payload fragment for the approval row, or None.
+    """
+    if decision != ApprovalDecision.APPROVED:
+        return None
+    reco = agent_recommendation_from_output(stage, agent_output)
+    if not is_approve_override(stage, reco):
+        return None
+    if not (comment or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Override reason required: agent recommended '{reco}' "
+                "but you are approving. Add a comment explaining why."
+            ),
+        )
+    return {
+        "override": True,
+        "agent_recommendation": reco,
+        "reason": comment.strip(),
+    }
 
 
 # ── POST /ideas/{idea_id}/intake-decide ───────────────────────
@@ -1021,12 +1108,20 @@ async def decide_on_evaluation(
             stage_run_id=_thread_id_as_uuid(thread_id),
         )
         stage_run_id = stage_run.id
+        pre_output = dict(stage_run.agent_output or {})
 
     if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
         raise HTTPException(
             status_code=400,
             detail="Edit requires a non-empty comment (reviewer feedback)",
         )
+
+    override_payload = _require_override_comment(
+        stage=IdeaStage.EVALUATION.value,
+        decision=body.decision,
+        comment=body.comment,
+        agent_output=pre_output,
+    )
 
     try:
         result = await graph.ainvoke(
@@ -1049,7 +1144,11 @@ async def decide_on_evaluation(
         if body.decision == ApprovalDecision.APPROVED:
             to_stage = IdeaStage.MARKET_ANALYSIS.value
             new_status = "approved"
-            msg = "Idea approved! Moving to market analysis."
+            msg = (
+                "Evaluation overridden — moving to market analysis."
+                if override_payload
+                else "Idea approved! Moving to market analysis."
+            )
         elif body.decision == ApprovalDecision.REJECTED:
             to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
@@ -1082,6 +1181,12 @@ async def decide_on_evaluation(
             if agent_out:
                 stage_run.agent_output = agent_out
 
+            edit_payload = None
+            if body.decision == ApprovalDecision.EDITED:
+                edit_payload = {"feedback": body.comment.strip()}
+            elif override_payload:
+                edit_payload = override_payload
+
             await _add_approval_exclusive(
                 db,
                 stage_run_id=stage_run.id,
@@ -1089,11 +1194,7 @@ async def decide_on_evaluation(
                 decided_by=current_user.id,
                 decision=body.decision.value,
                 comment=body.comment or None,
-                edit_payload=(
-                    {"feedback": body.comment.strip()}
-                    if body.decision == ApprovalDecision.EDITED
-                    else None
-                ),
+                edit_payload=edit_payload,
             )
 
     return RunResponse(
@@ -1166,12 +1267,20 @@ async def decide_on_market(
             stage_run_id=_thread_id_as_uuid(thread_id),
         )
         stage_run_id = stage_run.id
+        pre_output = dict(stage_run.agent_output or {})
 
     if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
         raise HTTPException(
             status_code=400,
             detail="Edit requires a non-empty comment (reviewer feedback)",
         )
+
+    override_payload = _require_override_comment(
+        stage=IdeaStage.MARKET_ANALYSIS.value,
+        decision=body.decision,
+        comment=body.comment,
+        agent_output=pre_output,
+    )
 
     try:
         result = await graph.ainvoke(
@@ -1194,7 +1303,11 @@ async def decide_on_market(
         if body.decision == ApprovalDecision.APPROVED:
             to_stage = IdeaStage.BUSINESS_CASE.value
             new_status = "approved"
-            msg = "Market analysis approved! Moving to business case."
+            msg = (
+                "Market overridden — moving to business case."
+                if override_payload
+                else "Market analysis approved! Moving to business case."
+            )
         elif body.decision == ApprovalDecision.REJECTED:
             to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
@@ -1229,6 +1342,12 @@ async def decide_on_market(
             if agent_out:
                 stage_run.agent_output = agent_out
 
+            edit_payload = None
+            if body.decision == ApprovalDecision.EDITED:
+                edit_payload = {"feedback": body.comment.strip()}
+            elif override_payload:
+                edit_payload = override_payload
+
             await _add_approval_exclusive(
                 db,
                 stage_run_id=stage_run.id,
@@ -1236,11 +1355,7 @@ async def decide_on_market(
                 decided_by=current_user.id,
                 decision=body.decision.value,
                 comment=body.comment or None,
-                edit_payload=(
-                    {"feedback": body.comment.strip()}
-                    if body.decision == ApprovalDecision.EDITED
-                    else None
-                ),
+                edit_payload=edit_payload,
             )
 
     return RunResponse(
@@ -1309,12 +1424,20 @@ async def decide_on_business_case(
             stage_run_id=_thread_id_as_uuid(thread_id),
         )
         stage_run_id = stage_run.id
+        pre_output = dict(stage_run.agent_output or {})
 
     if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
         raise HTTPException(
             status_code=400,
             detail="Edit requires a non-empty comment (reviewer feedback)",
         )
+
+    override_payload = _require_override_comment(
+        stage=IdeaStage.BUSINESS_CASE.value,
+        decision=body.decision,
+        comment=body.comment,
+        agent_output=pre_output,
+    )
 
     try:
         result = await graph.ainvoke(
@@ -1337,7 +1460,11 @@ async def decide_on_business_case(
         if body.decision == ApprovalDecision.APPROVED:
             to_stage = IdeaStage.CRITIC.value
             new_status = "approved"
-            msg = "Business case approved! Moving to critic review."
+            msg = (
+                "Business case overridden — moving to critic review."
+                if override_payload
+                else "Business case approved! Moving to critic review."
+            )
         elif body.decision == ApprovalDecision.REJECTED:
             to_stage = IdeaStage.REJECTED.value
             new_status = "rejected"
@@ -1372,6 +1499,12 @@ async def decide_on_business_case(
             if agent_out:
                 stage_run.agent_output = agent_out
 
+            edit_payload = None
+            if body.decision == ApprovalDecision.EDITED:
+                edit_payload = {"feedback": body.comment.strip()}
+            elif override_payload:
+                edit_payload = override_payload
+
             await _add_approval_exclusive(
                 db,
                 stage_run_id=stage_run.id,
@@ -1379,11 +1512,7 @@ async def decide_on_business_case(
                 decided_by=current_user.id,
                 decision=body.decision.value,
                 comment=body.comment or None,
-                edit_payload=(
-                    {"feedback": body.comment.strip()}
-                    if body.decision == ApprovalDecision.EDITED
-                    else None
-                ),
+                edit_payload=edit_payload,
             )
 
     return RunResponse(
@@ -1478,6 +1607,15 @@ async def decide_on_critic(
             stage_run_id=_thread_id_as_uuid(thread_id),
         )
         stage_run_id = stage_run.id
+        pre_output = dict(stage_run.agent_output or {})
+
+    # Override check before graph resume (Approve vs revise/kill)
+    override_payload = _require_override_comment(
+        stage=IdeaStage.CRITIC.value,
+        decision=body.decision,
+        comment=body.comment,
+        agent_output=pre_output,
+    )
 
     try:
         result = await graph.ainvoke(
@@ -1499,7 +1637,11 @@ async def decide_on_critic(
     if body.decision == ApprovalDecision.APPROVED:
         to_stage = IdeaStage.VENTURE_READY.value
         new_status = StageRunStatus.APPROVED.value
-        msg = "Critic review approved! Idea is venture-ready."
+        msg = (
+            "Critic overridden — approved to venture-ready."
+            if override_payload
+            else "Critic review approved! Idea is venture-ready."
+        )
     elif body.decision == ApprovalDecision.REJECTED:
         to_stage = IdeaStage.REJECTED.value
         new_status = StageRunStatus.REJECTED.value
@@ -1567,6 +1709,8 @@ async def decide_on_critic(
                     ),
                     "feedback": send_back_feedback,
                 }
+            elif override_payload:
+                edit_payload = override_payload
 
             await _add_approval_exclusive(
                 db,
@@ -1577,6 +1721,15 @@ async def decide_on_critic(
                 comment=body.comment or None,
                 edit_payload=edit_payload,
             )
+
+            stale_marked: list[str] = []
+            if body.decision == ApprovalDecision.SEND_BACK and send_back_to:
+                stale_marked = await _mark_downstream_stale(
+                    db,
+                    idea_id=idea_id,
+                    target_stage=send_back_to,
+                    exclude_run_id=stage_run.id,
+                )
 
             # Audit: IDs + stage transition only (no free-text feedback)
             await db.execute(
@@ -1599,6 +1752,8 @@ async def decide_on_critic(
                             "from_stage": IdeaStage.CRITIC.value,
                             "to_stage": to_stage,
                             "send_back": body.decision == ApprovalDecision.SEND_BACK,
+                            "override": bool(override_payload),
+                            "stale_stages": stale_marked,
                         }
                     ),
                 },
@@ -2471,8 +2626,8 @@ async def get_idea_pipeline(
 
     def _pick(stage: str, key: str) -> dict | None:
         sr = latest.get(stage)
-        # لا نعرض مخرجات run فاشل كأنها نتيجة جاهزة للموافقة
-        if sr is None or sr.status == StageRunStatus.FAILED.value:
+        # لا نعرض مخرجات failed / stale / sent_back / rejected كأنها نتيجة حالية
+        if sr is None or sr.status in _NON_DISPLAY_STATUSES:
             return None
         if sr.agent_output:
             val = sr.agent_output.get(key)
@@ -2491,6 +2646,14 @@ async def get_idea_pipeline(
     if current_sr and current_sr.status == StageRunStatus.FAILED.value:
         failed_stage = current_sr.stage
         failed_error = current_sr.error_message or "Stage failed"
+
+    stale_stages = sorted(
+        {
+            sr.stage
+            for sr in latest.values()
+            if sr.status == StageRunStatus.STALE.value
+        }
+    )
 
     intake_result = _pick(IdeaStage.INTAKE.value, "intake_result")
     # max عبر كل intake runs — آخر run الفاضي ما يرجع العدّاد لـ 0
@@ -2512,6 +2675,7 @@ async def get_idea_pipeline(
         market_analysis=_pick(IdeaStage.MARKET_ANALYSIS.value, "market_analysis"),
         business_case=_pick(IdeaStage.BUSINESS_CASE.value, "business_case"),
         critique=_pick(IdeaStage.CRITIC.value, "critique"),
+        stale_stages=stale_stages,
         awaiting_stage=awaiting_stage,
         failed_stage=failed_stage,
         failed_error=failed_error,

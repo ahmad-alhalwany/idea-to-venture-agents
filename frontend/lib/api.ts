@@ -262,6 +262,8 @@ export interface PipelineResponse {
   market_analysis: MarketOutput | null;
   business_case: BusinessCaseOutput | null;
   critique: CriticOutput | null;
+  /** Downstream stages superseded by send-back — re-run when pipeline reaches them */
+  stale_stages?: string[];
   awaiting_stage: string | null;
   failed_stage: string | null;
   failed_error: string | null;

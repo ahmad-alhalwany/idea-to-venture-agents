@@ -16,10 +16,11 @@ Serves: **#1 Human approval** (reviewer chooses the revision path).
 - `approvals`: decision=`send_back`, `edit_payload={send_back_to, feedback, …}`
 - `audit_logs`: `approval_decided` with meta `{from_stage, to_stage, send_back: true}` (IDs only)
 - UI: dropdown + Send back; on success starts the target stage stream with feedback
+- Downstream StageRuns → `stale` (see notes/17); pipeline hides them until re-run
 
 ## Tests
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/test_send_back.py -q
+.\.venv\Scripts\python.exe -m pytest tests/test_send_back.py tests/test_stale_on_send_back.py -q
 ```
 
 ## Interview line

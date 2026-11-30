@@ -995,6 +995,14 @@ function ApprovalHistoryPanel({ items }: { items: ApprovalHistoryItem[] }) {
                   ?? String(a.edit_payload.send_back_to))}
               </p>
             )}
+            {a.edit_payload?.override === true && (
+              <p className="mt-1 text-[11px] text-orange-700 font-medium">
+                Override
+                {a.edit_payload.agent_recommendation != null
+                  ? ` (agent: ${String(a.edit_payload.agent_recommendation)})`
+                  : ""}
+              </p>
+            )}
             {a.comment && (
               <p className="mt-1.5 text-xs text-gray-600 bg-gray-50 rounded-lg px-2.5 py-1.5">
                 {a.comment}
@@ -1164,6 +1172,9 @@ function CriticPanel({
   const [sendBackTo, setSendBackTo] = useState<SendBackTarget>("business_case");
   const [runStatus, setRunStatus] = useState<RunResponse | null>(null);
 
+  const needsOverrideReason =
+    critique.recommendation === "revise" || critique.recommendation === "kill";
+
   const { mutate: decide, isPending } = useMutation({
     mutationFn: (decision: CriticDecision) =>
       submitCriticDecision(
@@ -1253,12 +1264,16 @@ function CriticPanel({
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Comment required for Edit / Send back; optional for Approve/Reject..."
+            placeholder={
+              needsOverrideReason
+                ? "Comment required for Edit / Send back / Override Approve..."
+                : "Comment required for Edit / Send back; optional for Approve/Reject..."
+            }
             rows={2}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 resize-none"
           />
 
-          {(critique.recommendation === "revise" || critique.recommendation === "kill") && (
+          {needsOverrideReason && (
             <div className="rounded-xl border border-violet-200 bg-violet-50/60 px-3 py-3 space-y-2">
               <p className="text-xs font-semibold text-violet-800 uppercase tracking-wide">
                 Send back to earlier stage
@@ -1285,14 +1300,21 @@ function CriticPanel({
             </div>
           )}
 
+          {needsOverrideReason && (
+            <p className="text-[11px] text-orange-700 bg-orange-50 border border-orange-100 rounded-lg px-2.5 py-1.5">
+              Agent recommends <strong>{critique.recommendation}</strong>. Approving requires an override reason in the comment.
+            </p>
+          )}
+
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               onClick={() => decide("approved")}
-              disabled={isPending}
+              disabled={isPending || (needsOverrideReason && !comment.trim())}
               className="flex-1 py-2.5 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center justify-center gap-2"
+              title={needsOverrideReason ? "Override requires a comment" : undefined}
             >
               {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              Approve → Venture Ready
+              {needsOverrideReason ? "Override → Venture Ready" : "Approve → Venture Ready"}
             </button>
             <button
               onClick={() => decide("edited")}
@@ -1429,12 +1451,25 @@ function IdeaDetailContent() {
 
   const stageMeta = STAGE_META[idea.current_stage];
 
+  // مراحل stale بعد send-back: لا نعرض مخرجاتها القديمة (stream أو pipeline)
+  const staleSet = new Set(pipeline?.stale_stages ?? []);
+
   // Stream له الأولوية؛ بعد refresh نعتمد على pipeline المحفوظ في DB
-  const intakeResult = intakeStream.intakeResult ?? pipeline?.intake_result ?? null;
-  const evaluation   = stream.evaluation ?? pipeline?.evaluation ?? null;
-  const marketAnalysis = marketStream.marketAnalysis ?? pipeline?.market_analysis ?? null;
-  const businessCase = businessStream.businessCase ?? pipeline?.business_case ?? null;
-  const critique     = criticStream.critique ?? pipeline?.critique ?? null;
+  const intakeResult = staleSet.has("intake")
+    ? null
+    : (intakeStream.intakeResult ?? pipeline?.intake_result ?? null);
+  const evaluation = staleSet.has("evaluation")
+    ? null
+    : (stream.evaluation ?? pipeline?.evaluation ?? null);
+  const marketAnalysis = staleSet.has("market_analysis")
+    ? null
+    : (marketStream.marketAnalysis ?? pipeline?.market_analysis ?? null);
+  const businessCase = staleSet.has("business_case")
+    ? null
+    : (businessStream.businessCase ?? pipeline?.business_case ?? null);
+  const critique = staleSet.has("critic")
+    ? null
+    : (criticStream.critique ?? pipeline?.critique ?? null);
 
   const intakeStatus = intakeStream.status
     ?? (pipeline?.awaiting_stage === "intake" ? "awaiting_approval" : null);
@@ -1518,6 +1553,18 @@ function IdeaDetailContent() {
           <div className="overflow-x-auto pb-1">
             <StageProgress current={idea.current_stage} />
           </div>
+
+          {staleSet.size > 0 && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+              <span className="font-semibold">Stale after send-back: </span>
+              {[...staleSet]
+                .map((s) => STAGE_META[s]?.label ?? s)
+                .join(", ")}
+              <span className="text-amber-700">
+                {" "}— hidden until the pipeline re-runs those stages.
+              </span>
+            </div>
+          )}
         </div>
 
         {/* ── LLM cost / ops (Priority #4) ────────────────────── */}
@@ -1834,10 +1881,27 @@ function IdeaDetailContent() {
             onSendBack={(target, feedback) => {
               qc.invalidateQueries({ queryKey: ["idea", idea.id] });
               qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
-              if (target === "intake") intakeStream.startStream(idea.id, feedback);
-              else if (target === "evaluation") stream.startStream(idea.id, feedback);
-              else if (target === "market_analysis") marketStream.startStream(idea.id, feedback);
-              else if (target === "business_case") businessStream.startStream(idea.id, feedback);
+              qc.invalidateQueries({ queryKey: ["idea-approvals", idea.id] });
+              // امسح مخرجات المراحل downstream من ذاكرة الـ stream
+              if (target === "intake") {
+                stream.reset();
+                marketStream.reset();
+                businessStream.reset();
+                criticStream.reset();
+                intakeStream.startStream(idea.id, feedback);
+              } else if (target === "evaluation") {
+                marketStream.reset();
+                businessStream.reset();
+                criticStream.reset();
+                stream.startStream(idea.id, feedback);
+              } else if (target === "market_analysis") {
+                businessStream.reset();
+                criticStream.reset();
+                marketStream.startStream(idea.id, feedback);
+              } else if (target === "business_case") {
+                criticStream.reset();
+                businessStream.startStream(idea.id, feedback);
+              }
             }}
           />
         )}

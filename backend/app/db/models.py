@@ -49,6 +49,7 @@ class StageRunStatus(str, enum.Enum):
     REJECTED  = "rejected"
     EDITED    = "edited"
     SENT_BACK = "sent_back"  # Critic sent idea to an earlier stage
+    STALE     = "stale"      # Superseded by send-back; re-run when pipeline reaches stage
     FAILED    = "failed"
 
 
