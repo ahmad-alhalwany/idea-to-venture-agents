@@ -153,13 +153,15 @@ export interface CriticOutput {
 export interface RunResponse {
   stage_run_id: string;
   thread_id: string;
-  status: "awaiting_approval" | "approved" | "rejected" | "edited" | "completed";
+  status: "awaiting_approval" | "approved" | "rejected" | "edited" | "completed" | "sent_back";
   intake_result: IntakeOutput | null;
   evaluation: EvaluationOutput | null;
   market_analysis: MarketOutput | null;
   business_case: BusinessCaseOutput | null;
   critique: CriticOutput | null;
   message: string;
+  send_back_to?: string | null;
+  send_back_feedback?: string | null;
 }
 
 // ── Auth ───────────────────────────────────────────────────────
@@ -350,12 +352,30 @@ export const submitBusinessDecision = (
     body: JSON.stringify({ decision, comment }),
   });
 
+export type CriticDecision = "approved" | "rejected" | "edited" | "send_back";
+
+export const SEND_BACK_TARGETS = [
+  "business_case",
+  "market_analysis",
+  "evaluation",
+  "intake",
+] as const;
+
+export type SendBackTarget = (typeof SEND_BACK_TARGETS)[number];
+
 export const submitCriticDecision = (
   ideaId: string,
-  decision: "approved" | "rejected" | "edited",
-  comment = ""
+  decision: CriticDecision,
+  comment = "",
+  sendBackTo?: SendBackTarget | null
 ): Promise<RunResponse> =>
   request<RunResponse>(`/ideas/${ideaId}/critic-decide`, {
     method: "POST",
-    body: JSON.stringify({ decision, comment }),
+    body: JSON.stringify({
+      decision,
+      comment,
+      ...(decision === "send_back" && sendBackTo
+        ? { send_back_to: sendBackTo }
+        : {}),
+    }),
   });

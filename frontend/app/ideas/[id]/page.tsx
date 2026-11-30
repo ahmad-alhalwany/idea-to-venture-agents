@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getIdea, getIdeaCosts, getIdeaPipeline, getIdeaApprovals, submitDecision, submitMarketDecision, submitBusinessDecision, submitCriticDecision,
   submitIntakeDecision, submitIntakeClarifications, MAX_CLARIFICATION_ROUNDS,
+  SEND_BACK_TARGETS,
   type EvaluationOutput, type MarketOutput, type BusinessCaseOutput, type CriticOutput, type RunResponse,
-  type IdeaCostResponse, type IntakeOutput, type ApprovalHistoryItem
+  type IdeaCostResponse, type IntakeOutput, type ApprovalHistoryItem, type CriticDecision, type SendBackTarget
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { STAGE_META } from "@/lib/utils";
@@ -937,9 +938,10 @@ function ApprovalHistoryPanel({ items }: { items: ApprovalHistoryItem[] }) {
   }
 
   const decisionStyle: Record<string, string> = {
-    approved: "bg-green-100 text-green-700",
-    rejected: "bg-red-100 text-red-700",
-    edited:   "bg-amber-100 text-amber-800",
+    approved:  "bg-green-100 text-green-700",
+    rejected:  "bg-red-100 text-red-700",
+    edited:    "bg-amber-100 text-amber-800",
+    send_back: "bg-violet-100 text-violet-800",
   };
 
   return (
@@ -970,6 +972,12 @@ function ApprovalHistoryPanel({ items }: { items: ApprovalHistoryItem[] }) {
             <p className="text-[11px] text-gray-500">
               by {a.decided_by_name ?? a.decided_by_email ?? "unknown"}
             </p>
+            {a.decision === "send_back" && a.edit_payload?.send_back_to != null && (
+              <p className="mt-1 text-[11px] text-violet-700 font-medium">
+                → {(STAGE_META[String(a.edit_payload.send_back_to)]?.label
+                  ?? String(a.edit_payload.send_back_to))}
+              </p>
+            )}
             {a.comment && (
               <p className="mt-1.5 text-xs text-gray-600 bg-gray-50 rounded-lg px-2.5 py-1.5">
                 {a.comment}
@@ -1125,20 +1133,28 @@ function CriticPanel({
   ideaId,
   canDecide,
   onEditRerun,
+  onSendBack,
 }: {
   critique: CriticOutput;
   status: string;
   ideaId: string;
   canDecide: boolean;
   onEditRerun?: (feedback: string) => void;
+  onSendBack?: (target: SendBackTarget, feedback: string) => void;
 }) {
   const qc = useQueryClient();
   const [comment, setComment] = useState("");
+  const [sendBackTo, setSendBackTo] = useState<SendBackTarget>("business_case");
   const [runStatus, setRunStatus] = useState<RunResponse | null>(null);
 
   const { mutate: decide, isPending } = useMutation({
-    mutationFn: (decision: "approved" | "rejected" | "edited") =>
-      submitCriticDecision(ideaId, decision, comment),
+    mutationFn: (decision: CriticDecision) =>
+      submitCriticDecision(
+        ideaId,
+        decision,
+        comment,
+        decision === "send_back" ? sendBackTo : null
+      ),
     onSuccess: (res, decision) => {
       setRunStatus(res);
       qc.invalidateQueries({ queryKey: ["idea", ideaId] });
@@ -1147,6 +1163,9 @@ function CriticPanel({
       qc.invalidateQueries({ queryKey: ["idea-approvals", ideaId] });
       if (decision === "edited" && comment.trim() && onEditRerun) {
         onEditRerun(comment.trim());
+      }
+      if (decision === "send_back" && res.send_back_to && res.send_back_feedback && onSendBack) {
+        onSendBack(res.send_back_to as SendBackTarget, res.send_back_feedback);
       }
     },
   });
@@ -1217,10 +1236,38 @@ function CriticPanel({
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Comment required for Edit; optional for Approve/Reject..."
+            placeholder="Comment required for Edit / Send back; optional for Approve/Reject..."
             rows={2}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 resize-none"
           />
+
+          {(critique.recommendation === "revise" || critique.recommendation === "kill") && (
+            <div className="rounded-xl border border-violet-200 bg-violet-50/60 px-3 py-3 space-y-2">
+              <p className="text-xs font-semibold text-violet-800 uppercase tracking-wide">
+                Send back to earlier stage
+              </p>
+              <select
+                value={sendBackTo}
+                onChange={(e) => setSendBackTo(e.target.value as SendBackTarget)}
+                className="w-full px-3 py-2 border border-violet-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+              >
+                {SEND_BACK_TARGETS.map((s) => (
+                  <option key={s} value={s}>
+                    {STAGE_META[s]?.label ?? s}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => decide("send_back")}
+                disabled={isPending || !comment.trim()}
+                className="w-full py-2.5 bg-violet-600 text-white text-sm font-medium rounded-lg hover:bg-violet-700 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowLeft className="w-4 h-4" />}
+                Send back → {STAGE_META[sendBackTo]?.label ?? sendBackTo}
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               onClick={() => decide("approved")}
@@ -1234,10 +1281,10 @@ function CriticPanel({
               onClick={() => decide("edited")}
               disabled={isPending || !comment.trim()}
               className="flex-1 py-2.5 bg-amber-500 text-white text-sm font-medium rounded-lg hover:bg-amber-600 disabled:opacity-50 flex items-center justify-center gap-2"
-              title="Requires a comment — agent will re-run with your feedback"
+              title="Requires a comment — critic will re-run with your feedback"
             >
               {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <AlertTriangle className="w-4 h-4" />}
-              Request Edit
+              Re-run Critic
             </button>
             <button
               onClick={() => decide("rejected")}
@@ -1766,6 +1813,14 @@ function IdeaDetailContent() {
             onEditRerun={(feedback) => {
               qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
               criticStream.startStream(idea.id, feedback);
+            }}
+            onSendBack={(target, feedback) => {
+              qc.invalidateQueries({ queryKey: ["idea", idea.id] });
+              qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
+              if (target === "intake") intakeStream.startStream(idea.id, feedback);
+              else if (target === "evaluation") stream.startStream(idea.id, feedback);
+              else if (target === "market_analysis") marketStream.startStream(idea.id, feedback);
+              else if (target === "business_case") businessStream.startStream(idea.id, feedback);
             }}
           />
         )}

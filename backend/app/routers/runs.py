@@ -35,6 +35,11 @@ from app.agents.clarifications import (
     max_clarification_round,
     merge_owner_answers,
 )
+from app.agents.send_back import (
+    SEND_BACK_TARGETS,
+    compose_send_back_feedback,
+    is_valid_send_back_target,
+)
 from app.core.deps import (
     CurrentUser,
     ReviewerOrAdminUser,
@@ -55,8 +60,10 @@ router = APIRouter(prefix="/ideas", tags=["runs"])
 # ── Schemas ───────────────────────────────────────────────────
 
 class DecideRequest(BaseModel):
-    decision: ApprovalDecision  # "approved" | "rejected" | "edited"
+    decision: ApprovalDecision  # approved | rejected | edited | send_back
     comment:  str = ""
+    # Required when decision=send_back (Critic → earlier stage)
+    send_back_to: str | None = None
 
 
 class OwnerClarificationRequest(BaseModel):
@@ -75,13 +82,15 @@ class OwnerClarificationResponse(BaseModel):
 class RunResponse(BaseModel):
     stage_run_id:    uuid.UUID
     thread_id:       str
-    status:          str              # "awaiting_approval" | "approved" | "rejected"
+    status:          str              # "awaiting_approval" | "approved" | "rejected" | "sent_back"
     intake_result:   dict | None = None
     evaluation:      dict | None = None
     market_analysis: dict | None = None
     business_case:   dict | None = None
     critique:        dict | None = None
     message:         str = ""
+    send_back_to:    str | None = None
+    send_back_feedback: str | None = None
 
 
 class StageCostBreakdown(BaseModel):
@@ -1359,9 +1368,35 @@ async def decide_on_critic(
     current_user: ReviewerOrAdminUser,
     request: Request,
 ) -> RunResponse:
-    """موافقة Critic → venture_ready."""
+    """
+    Critic gate:
+      approved  → venture_ready
+      rejected  → rejected
+      edited    → stay on critic (re-run with feedback)
+      send_back → earlier stage with Critic findings as feedback
+    """
     rls_ctx = get_rls_context(current_user)
     graph = request.app.state.critic_graph
+
+    if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Edit requires a non-empty comment (reviewer feedback)",
+        )
+    if body.decision == ApprovalDecision.SEND_BACK:
+        if not (body.comment or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Send-back requires a non-empty comment",
+            )
+        if not is_valid_send_back_target(body.send_back_to):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "send_back_to must be one of: "
+                    + ", ".join(sorted(SEND_BACK_TARGETS))
+                ),
+            )
 
     async with get_db_session(rls_ctx) as db:
         idea = (await db.execute(
@@ -1402,17 +1437,12 @@ async def decide_on_critic(
         )
         stage_run_id = stage_run.id
 
-    if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Edit requires a non-empty comment (reviewer feedback)",
-        )
-
     try:
         result = await graph.ainvoke(
             Command(resume={
                 "decision": body.decision.value,
-                "comment":  body.comment,
+                "comment": body.comment,
+                "send_back_to": body.send_back_to,
             }),
             config=config,
         )
@@ -1420,24 +1450,36 @@ async def decide_on_critic(
         await _mark_stage_run_failed(stage_run_id, "graph resume failed after claim")
         raise
 
+    critique = result.get("critique") or {}
+    send_back_feedback: str | None = None
+    send_back_to: str | None = None
+
+    if body.decision == ApprovalDecision.APPROVED:
+        to_stage = IdeaStage.VENTURE_READY.value
+        new_status = StageRunStatus.APPROVED.value
+        msg = "Critic review approved! Idea is venture-ready."
+    elif body.decision == ApprovalDecision.REJECTED:
+        to_stage = IdeaStage.REJECTED.value
+        new_status = StageRunStatus.REJECTED.value
+        msg = "Critic review rejected the idea."
+    elif body.decision == ApprovalDecision.SEND_BACK:
+        send_back_to = body.send_back_to
+        assert send_back_to is not None
+        to_stage = send_back_to
+        new_status = StageRunStatus.SENT_BACK.value
+        send_back_feedback = compose_send_back_feedback(
+            critique=critique if isinstance(critique, dict) else {},
+            reviewer_comment=body.comment,
+            target_stage=send_back_to,
+        )
+        msg = f"Sent back to {send_back_to} with Critic feedback."
+    else:
+        to_stage = IdeaStage.CRITIC.value
+        new_status = StageRunStatus.EDITED.value
+        msg = "Edit requested. Re-run critic with reviewer feedback."
+
     rls_ctx = get_rls_context(current_user)
     async with get_db_session(rls_ctx) as db:
-        idea = (await db.execute(
-            select(Idea).where(Idea.id == idea_id)
-        )).scalar_one_or_none()
-
-        if body.decision == ApprovalDecision.APPROVED:
-            to_stage = IdeaStage.VENTURE_READY.value
-            new_status = "approved"
-            msg = "Critic review approved! Idea is venture-ready."
-        elif body.decision == ApprovalDecision.REJECTED:
-            to_stage = IdeaStage.REJECTED.value
-            new_status = "rejected"
-            msg = "Critic review rejected the idea."
-        else:
-            to_stage = IdeaStage.CRITIC.value
-            new_status = "edited"
-            msg = "Edit requested. Re-run critic with reviewer feedback."
         await advance_stage(
             db,
             idea_id=idea_id,
@@ -1452,7 +1494,7 @@ async def decide_on_critic(
         )).scalar_one_or_none()
         if stage_run:
             stage_run.status = new_status
-            agent_out = {}
+            agent_out: dict = {}
             if result.get("evaluation"):
                 agent_out["evaluation"] = result["evaluation"]
             if result.get("market_analysis"):
@@ -1463,8 +1505,26 @@ async def decide_on_critic(
                 agent_out["critique"] = result["critique"]
             if body.decision == ApprovalDecision.EDITED:
                 agent_out["reviewer_feedback"] = body.comment.strip()
+            if body.decision == ApprovalDecision.SEND_BACK and send_back_feedback:
+                agent_out["send_back_to"] = send_back_to
+                agent_out["send_back_feedback"] = send_back_feedback
             if agent_out:
                 stage_run.agent_output = agent_out
+
+            edit_payload = None
+            if body.decision == ApprovalDecision.EDITED:
+                edit_payload = {"feedback": body.comment.strip()}
+            elif body.decision == ApprovalDecision.SEND_BACK:
+                edit_payload = {
+                    "action": "send_back",
+                    "send_back_to": send_back_to,
+                    "critic_recommendation": (
+                        critique.get("recommendation")
+                        if isinstance(critique, dict)
+                        else None
+                    ),
+                    "feedback": send_back_feedback,
+                }
 
             await _add_approval_exclusive(
                 db,
@@ -1473,11 +1533,33 @@ async def decide_on_critic(
                 decided_by=current_user.id,
                 decision=body.decision.value,
                 comment=body.comment or None,
-                edit_payload=(
-                    {"feedback": body.comment.strip()}
-                    if body.decision == ApprovalDecision.EDITED
-                    else None
+                edit_payload=edit_payload,
+            )
+
+            # Audit: IDs + stage transition only (no free-text feedback)
+            await db.execute(
+                text(
+                    """
+                    INSERT INTO audit_logs
+                        (actor_user_id, event_type, idea_id, stage_run_id, meta)
+                    VALUES
+                        (:actor_id, :event_type, :idea_id, :stage_run_id, CAST(:meta AS jsonb))
+                    """
                 ),
+                {
+                    "actor_id": str(current_user.id),
+                    "event_type": "approval_decided",
+                    "idea_id": str(idea_id),
+                    "stage_run_id": str(stage_run.id),
+                    "meta": json.dumps(
+                        {
+                            "decision": body.decision.value,
+                            "from_stage": IdeaStage.CRITIC.value,
+                            "to_stage": to_stage,
+                            "send_back": body.decision == ApprovalDecision.SEND_BACK,
+                        }
+                    ),
+                },
             )
 
     return RunResponse(
@@ -1489,6 +1571,8 @@ async def decide_on_critic(
         business_case=result.get("business_case"),
         critique=result.get("critique"),
         message=msg,
+        send_back_to=send_back_to,
+        send_back_feedback=send_back_feedback,
     )
 
 

@@ -42,19 +42,21 @@ class IdeaStage(str, enum.Enum):
 
 
 class StageRunStatus(str, enum.Enum):
-    RUNNING  = "running"
-    DECIDING = "deciding"  # claimed by one reviewer — blocks concurrent decide
-    DONE     = "done"
-    APPROVED = "approved"
-    REJECTED = "rejected"
-    EDITED   = "edited"
-    FAILED   = "failed"
+    RUNNING   = "running"
+    DECIDING  = "deciding"  # claimed by one reviewer — blocks concurrent decide
+    DONE      = "done"
+    APPROVED  = "approved"
+    REJECTED  = "rejected"
+    EDITED    = "edited"
+    SENT_BACK = "sent_back"  # Critic sent idea to an earlier stage
+    FAILED    = "failed"
 
 
 class ApprovalDecision(str, enum.Enum):
-    APPROVED = "approved"
-    REJECTED = "rejected"
-    EDITED   = "edited"
+    APPROVED  = "approved"
+    REJECTED  = "rejected"
+    EDITED    = "edited"
+    SEND_BACK = "send_back"  # Critic → earlier stage with feedback
 
 
 class UserRole(str, enum.Enum):
