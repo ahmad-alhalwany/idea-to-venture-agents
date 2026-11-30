@@ -46,13 +46,25 @@ def _pipeline_context(idea: EvalIdea) -> tuple[dict, dict, dict]:
             "recommendation": "invest",
         }
         business = {
-            "estimated_cost_eur": "€90k–140k",
-            "estimated_revenue_yr1": "€200k–280k",
+            "estimated_cost_eur": "€90,000",
+            "estimated_revenue_yr1": "€200,000",
             "break_even_months": 14,
+            "break_even_label": "14 months",
             "key_assumptions": ["Pilot customers in 6 months"],
             "risk_factors": ["Sales cycle variance"],
             "viability_score": 8,
             "recommendation": "go",
+            "price_per_month": 50,
+            "price_source": "assumption",
+            "cost_items": [
+                {"name": "build", "amount_eur": 40000, "source": "assumption", "cost_type": "one_time"}
+            ],
+            "finance": {
+                "revenue_yr1_eur": 200000,
+                "break_even_months": 14,
+                "break_even_label": "14 months",
+            },
+            "price_conflict": None,
         }
     else:
         evaluation = {
@@ -70,22 +82,42 @@ def _pipeline_context(idea: EvalIdea) -> tuple[dict, dict, dict]:
             "recommendation": "avoid",
         }
         business = {
-            "estimated_cost_eur": "€200k+",
-            "estimated_revenue_yr1": "€20k–40k",
-            "break_even_months": 48,
+            "estimated_cost_eur": "€200,000",
+            "estimated_revenue_yr1": "€30,000",
+            "break_even_months": None,
+            "break_even_label": "not reached within 36 months (monthly costs > monthly revenue)",
             "key_assumptions": ["Viral adoption"],
             "risk_factors": ["No budget owner", "Distraction risk"],
             "viability_score": 3,
             "recommendation": "no_go",
+            "price_per_month": 20,
+            "price_source": "assumption",
+            "cost_items": [
+                {"name": "ops", "amount_eur": 5000, "source": "assumption", "cost_type": "monthly"}
+            ],
+            "finance": {
+                "revenue_yr1_eur": 30000,
+                "break_even_months": None,
+                "break_even_label": "not reached within 36 months (monthly costs > monthly revenue)",
+            },
+            "price_conflict": None,
         }
     return evaluation, market, business
 
 
 async def run_critic(idea: EvalIdea) -> CriticResult:
+    from app.agents.idea_context import build_idea_context
+
     evaluation, market, business = _pipeline_context(idea)
-    user_prompt = build_critic_prompt(
+    shared = build_idea_context(
         title=idea.title,
         description=idea.description,
+        evaluation=evaluation,
+        market_analysis=market,
+        business_case=business,
+    )
+    user_prompt = build_critic_prompt(
+        shared_context=shared,
         evaluation=evaluation,
         market_analysis=market,
         business_case=business,

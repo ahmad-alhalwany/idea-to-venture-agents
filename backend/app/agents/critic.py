@@ -10,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from app.agents.idea_context import build_idea_context
 from app.agents.state import CriticOutput, CriticState
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import CRITIC_SYSTEM, build_critic_prompt
@@ -44,13 +45,21 @@ async def critique_node(state: CriticState) -> dict:
     )
     span_id = span.id if span else None
 
-    user_prompt = build_critic_prompt(
+    shared = build_idea_context(
         title=state["title"],
         description=state["description"],
+        owner_answers=state.get("owner_answers"),
+        owner_stated_price_eur=state.get("owner_stated_price_eur"),
+        evaluation=evaluation if evaluation else None,
+        market_analysis=market if market else None,
+        business_case=business if business else None,
+        reviewer_feedback=state.get("reviewer_feedback"),
+    )
+    user_prompt = build_critic_prompt(
+        shared_context=shared,
         evaluation=evaluation,
         market_analysis=market,
         business_case=business,
-        reviewer_feedback=state.get("reviewer_feedback"),
     )
 
     result, log = await call_llm_structured(

@@ -2,15 +2,20 @@
 Deterministic business-case maths
 =================================
 
-Priority #3 (LLM quality) + #4 (Operations):
-    The LLM proposes assumptions; Python owns revenue / cost / break-even.
-    The Critic (and humans) can re-check the arithmetic without trusting the model.
+LLM proposes assumptions; Python owns revenue / cost / break-even.
+
+Break-even (month m):
+  sum(revenue[1..m]) - sum(monthly_costs[1..m]) >= sum(one_time costs)
+
+Horizon: 36 months. If never reached → label + reason.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Sequence
+
+HORIZON_MONTHS = 36
 
 
 @dataclass(frozen=True)
@@ -18,21 +23,41 @@ class CostLine:
     name: str
     amount_eur: float
     source: str  # owner | market | assumption
+    cost_type: str  # one_time | monthly
 
 
 @dataclass(frozen=True)
 class FinanceComputation:
-    total_cost_eur: float
+    total_one_time_eur: float
+    monthly_cost_eur: float
     revenue_yr1_eur: float
+    total_cost_yr1_eur: float
     monthly_revenue: list[float]
-    break_even_months: int | None  # None = not reached within the customer horizon
+    break_even_months: int | None
+    break_even_label: str
+    not_reached_reason: str | None
     estimated_cost_eur: str
     estimated_revenue_yr1: str
     key_assumptions: list[str]
+    horizon_months: int = HORIZON_MONTHS
+
+    def as_dict(self) -> dict:
+        return asdict(self)
 
 
 def _fmt_eur(value: float) -> str:
     return f"€{value:,.0f}"
+
+
+def _extend_customers(customers_by_month: Sequence[int], horizon: int) -> list[int]:
+    """Pad with last known headcount (or 0) out to horizon; truncate if longer."""
+    seq = [max(0, int(c)) for c in customers_by_month]
+    if not seq:
+        return [0] * horizon
+    if len(seq) >= horizon:
+        return seq[:horizon]
+    last = seq[-1]
+    return seq + [last] * (horizon - len(seq))
 
 
 def compute_finance(
@@ -41,47 +66,95 @@ def compute_finance(
     price_source: str,
     customers_by_month: Sequence[int],
     cost_items: Sequence[CostLine],
+    horizon_months: int = HORIZON_MONTHS,
 ) -> FinanceComputation:
-    """
-    Model (intentionally simple and auditable):
-      - Monthly revenue[m] = customers[m] * price_per_month
-      - Total cost = sum(cost_items) treated as costs that must be covered
-        before break-even (upfront / year-1 pool)
-      - Break-even = first month where cumulative revenue >= total cost
-    """
     if price_per_month <= 0:
         raise ValueError("price_per_month must be > 0")
-    if not customers_by_month:
-        raise ValueError("customers_by_month must not be empty")
     if not cost_items:
         raise ValueError("cost_items must not be empty")
+    for c in cost_items:
+        if c.cost_type not in ("one_time", "monthly"):
+            raise ValueError(f"invalid cost_type: {c.cost_type}")
 
-    total_cost = float(sum(max(0.0, c.amount_eur) for c in cost_items))
-    monthly = [max(0, int(c)) * float(price_per_month) for c in customers_by_month]
-    revenue_yr1 = float(sum(monthly))
+    customers = _extend_customers(customers_by_month, horizon_months)
+    one_time = float(
+        sum(max(0.0, c.amount_eur) for c in cost_items if c.cost_type == "one_time")
+    )
+    monthly_cost = float(
+        sum(max(0.0, c.amount_eur) for c in cost_items if c.cost_type == "monthly")
+    )
 
-    cum = 0.0
+    monthly_rev = [c * float(price_per_month) for c in customers]
+    revenue_yr1 = float(sum(monthly_rev[:12]))
+    total_cost_yr1 = one_time + monthly_cost * 12
+
+    cum_rev = 0.0
+    cum_monthly_cost = 0.0
     break_even: int | None = None
-    for i, rev in enumerate(monthly, start=1):
-        cum += rev
-        if break_even is None and cum + 1e-9 >= total_cost:
+    for i, rev in enumerate(monthly_rev, start=1):
+        cum_rev += rev
+        cum_monthly_cost += monthly_cost
+        net = cum_rev - cum_monthly_cost
+        if break_even is None and net + 1e-9 >= one_time:
             break_even = i
+
+    not_reached_reason: str | None = None
+    if break_even is None:
+        # Steady-state check using last month in horizon
+        last_rev = monthly_rev[-1] if monthly_rev else 0.0
+        if monthly_cost > last_rev + 1e-9:
+            not_reached_reason = (
+                f"monthly costs ({_fmt_eur(monthly_cost)}) > "
+                f"monthly revenue ({_fmt_eur(last_rev)})"
+            )
+        else:
+            not_reached_reason = (
+                f"cumulative net did not cover one-time costs "
+                f"({_fmt_eur(one_time)}) within {horizon_months} months"
+            )
+        break_even_label = (
+            f"not reached within {horizon_months} months ({not_reached_reason})"
+        )
+    else:
+        break_even_label = f"{break_even} months"
 
     assumptions = [
         f"price_per_month={_fmt_eur(price_per_month)}/mo (source={price_source})",
-        f"customers_by_month={list(customers_by_month)}",
+        f"customers_by_month(input)={list(customers_by_month)} → horizon={horizon_months}",
     ]
     for c in cost_items:
         assumptions.append(
-            f"cost:{c.name}={_fmt_eur(c.amount_eur)} (source={c.source})"
+            f"cost:{c.name}={_fmt_eur(c.amount_eur)} "
+            f"type={c.cost_type} (source={c.source})"
         )
 
     return FinanceComputation(
-        total_cost_eur=total_cost,
+        total_one_time_eur=one_time,
+        monthly_cost_eur=monthly_cost,
         revenue_yr1_eur=revenue_yr1,
-        monthly_revenue=monthly,
+        total_cost_yr1_eur=total_cost_yr1,
+        monthly_revenue=monthly_rev,
         break_even_months=break_even,
-        estimated_cost_eur=_fmt_eur(total_cost),
+        break_even_label=break_even_label,
+        not_reached_reason=not_reached_reason,
+        estimated_cost_eur=_fmt_eur(total_cost_yr1),
         estimated_revenue_yr1=_fmt_eur(revenue_yr1),
         key_assumptions=assumptions,
+        horizon_months=horizon_months,
     )
+
+
+def validate_price_against_owner(
+    *,
+    price_per_month: float,
+    owner_stated_price_eur: float | None,
+) -> str | None:
+    """Return a conflict message if LLM price disagrees with owner-stated price."""
+    if owner_stated_price_eur is None:
+        return None
+    if abs(float(price_per_month) - float(owner_stated_price_eur)) > 0.009:
+        return (
+            f"price conflict: model price_per_month={price_per_month:g} "
+            f"!= owner-stated €{owner_stated_price_eur:g}/mo"
+        )
+    return None

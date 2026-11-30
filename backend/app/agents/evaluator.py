@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from app.agents.state import EvaluationOutput, EvaluatorState
 from app.db.session import RLSContext
 from app.llm.langfuse_client import create_span, create_trace, log_generation
+from app.agents.idea_context import build_idea_context
 from app.llm.prompts import EVALUATOR_SYSTEM, build_evaluator_prompt
 from app.llm.wrapper import call_llm_structured
 from app.rag.retrieval import retrieve_for_idea
@@ -122,13 +123,23 @@ async def evaluate_idea_node(state: EvaluatorState) -> dict:
     ]
 
     # 3. بناء الـ prompts لنُسجّلها في Langfuse
-    # reviewer_feedback يُملأ عند edit → re-run
-    user_prompt = build_evaluator_prompt(
-        state["title"],
-        state["description"],
+    shared = build_idea_context(
+        title=state["title"],
+        description=state["description"],
+        owner_answers=state.get("owner_answers"),
+        owner_stated_price_eur=state.get("owner_stated_price_eur"),
         reviewer_feedback=state.get("reviewer_feedback"),
-        similar_ideas=similar_payload,
-        kb_excerpts=kb_payload,
+    )
+    user_prompt = (
+        shared
+        + "\n\n"
+        + build_evaluator_prompt(
+            state["title"],
+            state["description"],
+            reviewer_feedback=None,  # already in shared context
+            similar_ideas=similar_payload,
+            kb_excerpts=kb_payload,
+        )
     )
     result, log = await call_llm_structured(
         system_prompt=EVALUATOR_SYSTEM,

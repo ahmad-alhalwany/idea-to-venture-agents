@@ -674,8 +674,18 @@ async def call_llm_mock(
             "price_source": "assumption",
             "customers_by_month": [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130],
             "cost_items": [
-                {"name": "build", "amount_eur": 40000, "source": "assumption"},
-                {"name": "ops_y1", "amount_eur": 15000, "source": "assumption"},
+                {
+                    "name": "build",
+                    "amount_eur": 40000,
+                    "source": "assumption",
+                    "cost_type": "one_time",
+                },
+                {
+                    "name": "ops",
+                    "amount_eur": 2000,
+                    "source": "assumption",
+                    "cost_type": "monthly",
+                },
             ],
             "risk_factors": [
                 "Longer sales cycle than assumed",

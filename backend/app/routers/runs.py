@@ -35,6 +35,7 @@ from app.agents.clarifications import (
     max_clarification_round,
     merge_owner_answers,
 )
+from app.agents.idea_context import extract_owner_price_eur
 from app.agents.send_back import (
     SEND_BACK_TARGETS,
     compose_send_back_feedback,
@@ -488,6 +489,39 @@ def _thread_id_as_uuid(thread_id: str) -> uuid.UUID | None:
         return None
 
 
+async def _load_owner_context(db: AsyncSession, idea_id: uuid.UUID) -> tuple[str | None, float | None]:
+    """
+    Owner clarifications live on intake stage_runs.
+    Returns (owner_answers, owner_stated_price_eur) for every agent.
+    """
+    from sqlalchemy import desc
+
+    last_intake = (
+        await db.execute(
+            select(StageRun)
+            .where(
+                StageRun.idea_id == idea_id,
+                StageRun.stage == IdeaStage.INTAKE.value,
+            )
+            .order_by(desc(StageRun.started_at))
+        )
+    ).scalars().first()
+    if not last_intake or not last_intake.agent_output:
+        return None, None
+    out = last_intake.agent_output
+    answers = out.get("owner_answers")
+    answers_s = str(answers).strip() if answers and str(answers).strip() else None
+    price = out.get("owner_stated_price_eur")
+    if price is not None:
+        try:
+            price_f = float(price)
+        except (TypeError, ValueError):
+            price_f = extract_owner_price_eur(answers_s)
+    else:
+        price_f = extract_owner_price_eur(answers_s)
+    return answers_s, price_f
+
+
 # ── POST /ideas/{idea_id}/intake-decide ───────────────────────
 
 @router.post(
@@ -697,6 +731,9 @@ async def submit_intake_clarifications(
         merged = merge_owner_answers(agent_out.get("owner_answers"), new_block)
 
         agent_out["owner_answers"] = merged
+        parsed_price = extract_owner_price_eur(merged)
+        if parsed_price is not None:
+            agent_out["owner_stated_price_eur"] = parsed_price
         agent_out["clarification_round"] = new_round
         agent_out["intake_result"] = intake_result
         stage_run.agent_output = agent_out
@@ -841,6 +878,11 @@ async def intake_stream(
                 "description":          idea_desc,
                 "reviewer_feedback":    (feedback.strip() if feedback else None),
                 "owner_answers":        (str(inherited_answers).strip() if has_owner_answers else None),
+                "owner_stated_price_eur": (
+                    extract_owner_price_eur(str(inherited_answers))
+                    if has_owner_answers
+                    else None
+                ),
                 "clarification_round":  inherited_round,
                 "intake_result":        None,
                 "llm_call_log":         None,
@@ -1632,6 +1674,7 @@ async def critic_stream(
                 evaluation_data = await _last_output(IdeaStage.EVALUATION.value, "evaluation")
                 market_data     = await _last_output(IdeaStage.MARKET_ANALYSIS.value, "market_analysis")
                 business_data   = await _last_output(IdeaStage.BUSINESS_CASE.value, "business_case")
+                owner_answers_data, owner_price_data = await _load_owner_context(db, idea_id)
 
                 prev_count = (await db.execute(
                     select(func.count()).select_from(StageRun).where(
@@ -1681,6 +1724,8 @@ async def critic_stream(
                 "market_analysis":   market_data,
                 "business_case":     business_data,
                 "reviewer_feedback": (feedback.strip() if feedback else None),
+                "owner_answers":     owner_answers_data,
+                "owner_stated_price_eur": owner_price_data,
                 "critique":          None,
                 "llm_call_log":      None,
                 "human_decision":    None,
@@ -1801,14 +1846,6 @@ async def business_stream(
                     ).order_by(desc(StageRun.started_at))
                 )).scalars().first()
 
-                # Owner clarifications live on intake runs — Business Case must see prices
-                last_intake_run = (await db.execute(
-                    select(StageRun).where(
-                        StageRun.idea_id == idea_id,
-                        StageRun.stage == IdeaStage.INTAKE.value,
-                    ).order_by(desc(StageRun.started_at))
-                )).scalars().first()
-
                 evaluation_data = None
                 if last_eval_run and last_eval_run.agent_output:
                     evaluation_data = last_eval_run.agent_output.get("evaluation")
@@ -1817,11 +1854,7 @@ async def business_stream(
                 if last_market_run and last_market_run.agent_output:
                     market_data = last_market_run.agent_output.get("market_analysis")
 
-                owner_answers_data = None
-                if last_intake_run and last_intake_run.agent_output:
-                    raw_oa = last_intake_run.agent_output.get("owner_answers")
-                    if raw_oa and str(raw_oa).strip():
-                        owner_answers_data = str(raw_oa).strip()
+                owner_answers_data, owner_price_data = await _load_owner_context(db, idea_id)
 
                 prev_count = (await db.execute(
                     select(func.count()).select_from(StageRun).where(
@@ -1872,6 +1905,7 @@ async def business_stream(
                 "evaluation":        evaluation_data,
                 "market_analysis":   market_data,
                 "owner_answers":     owner_answers_data,
+                "owner_stated_price_eur": owner_price_data,
                 "reviewer_feedback": (feedback.strip() if feedback else None),
                 "business_case":     None,
                 "llm_call_log":      None,
@@ -1994,6 +2028,8 @@ async def market_stream(
                 if last_eval_run and last_eval_run.agent_output:
                     evaluation_data = last_eval_run.agent_output.get("evaluation")
 
+                owner_answers_data, owner_price_data = await _load_owner_context(db, idea_id)
+
                 prev_count = (await db.execute(
                     select(func.count()).select_from(StageRun).where(
                         StageRun.idea_id == idea_id,
@@ -2040,6 +2076,8 @@ async def market_stream(
                 "description":       idea_desc,
                 "evaluation":        evaluation_data,   # ← context من الـ Evaluator
                 "reviewer_feedback": (feedback.strip() if feedback else None),
+                "owner_answers":     owner_answers_data,
+                "owner_stated_price_eur": owner_price_data,
                 "market_analysis":   None,
                 "llm_call_log":      None,
                 "llm_call_log_extra": None,
@@ -2179,6 +2217,7 @@ async def evaluate_stream(
                 )
                 idea_title       = idea.title
                 idea_description = idea.description
+                owner_answers_data, owner_price_data = await _load_owner_context(db, idea_id)
 
             started_msg = (
                 "Re-evaluation with reviewer feedback started"
@@ -2200,6 +2239,8 @@ async def evaluate_stream(
                 "title":              idea_title,
                 "description":        idea_description,
                 "reviewer_feedback":  (feedback.strip() if feedback else None),
+                "owner_answers":      owner_answers_data,
+                "owner_stated_price_eur": owner_price_data,
                 "evaluation":         None,
                 "llm_call_log":       None,
                 "human_decision":     None,

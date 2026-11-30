@@ -4,8 +4,7 @@ Business Case Agent — LangGraph Graph
 
 START → [build_case] → [human_approval] → [finalize] → END
 
-LLM proposes assumptions only; Python computes revenue / cost / break-even
-(app.agents.finance.compute_finance) so the Critic can audit the arithmetic.
+LLM proposes assumptions only; Python compute_finance owns totals / break-even.
 """
 
 import uuid
@@ -14,7 +13,12 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
-from app.agents.finance import CostLine, compute_finance
+from app.agents.finance import (
+    CostLine,
+    compute_finance,
+    validate_price_against_owner,
+)
+from app.agents.idea_context import build_idea_context, extract_owner_price_eur
 from app.agents.state import BusinessCaseOutput, BusinessCaseState
 from app.db.session import RLSContext
 from app.llm.langfuse_client import create_span, create_trace, log_generation
@@ -26,30 +30,22 @@ from app.rag.retrieval import retrieve_for_idea
 class CostItemSchema(BaseModel):
     name: str = Field(..., description="Cost line name")
     amount_eur: float = Field(..., ge=0, description="Amount in EUR")
-    source: str = Field(
+    source: str = Field(..., pattern="^(owner|market|assumption)$")
+    cost_type: str = Field(
         ...,
-        pattern="^(owner|market|assumption)$",
-        description="owner | market | assumption",
+        pattern="^(one_time|monthly)$",
+        description="one_time | monthly",
     )
 
 
 class BusinessCaseResult(BaseModel):
     """LLM output = assumptions only. Totals are computed in Python."""
 
-    price_per_month: float = Field(..., gt=0, description="EUR subscription / unit price per month")
-    price_source: str = Field(
-        ...,
-        pattern="^(owner|market|assumption)$",
-        description="Must be owner if the owner stated a price",
-    )
-    customers_by_month: list[int] = Field(
-        ...,
-        min_length=1,
-        max_length=24,
-        description="Active customers each month (prefer 12)",
-    )
+    price_per_month: float = Field(..., gt=0)
+    price_source: str = Field(..., pattern="^(owner|market|assumption)$")
+    customers_by_month: list[int] = Field(..., min_length=1, max_length=36)
     cost_items: list[CostItemSchema] = Field(..., min_length=1)
-    risk_factors: list[str] = Field(..., description="3-5 material risks")
+    risk_factors: list[str] = Field(...)
     viability_score: int = Field(..., ge=1, le=10)
     recommendation: str = Field(..., pattern="^(go|hold|no_go)$")
 
@@ -58,23 +54,17 @@ async def build_case_node(state: BusinessCaseState) -> dict:
     evaluation = state.get("evaluation") or {}
     market = state.get("market_analysis") or {}
 
-    eval_summary = evaluation.get("summary", "No prior evaluation")
-    eval_score = evaluation.get("score", 0)
-    market_size = market.get("market_size", "Unknown")
-    opp_score = market.get("opportunity_score", 0)
-    market_reco = market.get("recommendation", "unknown")
-    insights = market.get("key_insights", [])
+    owner_answers = state.get("owner_answers")
+    owner_price = state.get("owner_stated_price_eur")
+    if owner_price is None:
+        owner_price = extract_owner_price_eur(owner_answers)
 
     trace_ctx = create_trace(
         name="business_case",
         idea_id=state["idea_id"],
         user_id=state["owner_id"],
         stage_run_id=state["stage_run_id"],
-        metadata={
-            "title": state["title"][:100],
-            "eval_score": eval_score,
-            "opp_score": opp_score,
-        },
+        metadata={"title": state["title"][:100]},
     )
     span = create_span(
         trace_ctx=trace_ctx,
@@ -105,18 +95,25 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         for h in kb_hits
     ]
 
-    user_prompt = build_business_case_prompt(
+    shared = build_idea_context(
         title=state["title"],
         description=state["description"],
-        evaluation_summary=eval_summary,
-        evaluation_score=eval_score,
-        market_size=market_size,
-        opportunity_score=opp_score,
-        market_recommendation=market_reco,
-        key_insights=insights,
+        owner_answers=owner_answers,
+        owner_stated_price_eur=owner_price,
+        evaluation=evaluation if evaluation else None,
+        market_analysis=market if market else None,
         reviewer_feedback=state.get("reviewer_feedback"),
+    )
+    user_prompt = build_business_case_prompt(
+        shared_context=shared,
+        evaluation_summary=evaluation.get("summary", "No prior evaluation"),
+        evaluation_score=evaluation.get("score", 0),
+        market_size=market.get("market_size", "Unknown"),
+        opportunity_score=market.get("opportunity_score", 0),
+        market_recommendation=market.get("recommendation", "unknown"),
+        key_insights=market.get("key_insights", []),
         kb_excerpts=kb_payload,
-        owner_answers=state.get("owner_answers"),
+        owner_stated_price_eur=owner_price,
     )
 
     result, log = await call_llm_structured(
@@ -128,12 +125,22 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         max_tokens=2048,
     )
 
+    price_conflict = validate_price_against_owner(
+        price_per_month=result.price_per_month,
+        owner_stated_price_eur=owner_price,
+    )
+
     finance = compute_finance(
         price_per_month=result.price_per_month,
         price_source=result.price_source,
         customers_by_month=result.customers_by_month,
         cost_items=[
-            CostLine(name=c.name, amount_eur=c.amount_eur, source=c.source)
+            CostLine(
+                name=c.name,
+                amount_eur=c.amount_eur,
+                source=c.source,
+                cost_type=c.cost_type,
+            )
             for c in result.cost_items
         ],
     )
@@ -142,6 +149,7 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         "estimated_cost_eur": finance.estimated_cost_eur,
         "estimated_revenue_yr1": finance.estimated_revenue_yr1,
         "break_even_months": finance.break_even_months,
+        "break_even_label": finance.break_even_label,
         "key_assumptions": finance.key_assumptions,
         "risk_factors": result.risk_factors,
         "viability_score": result.viability_score,
@@ -150,10 +158,18 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         "price_source": result.price_source,
         "customers_by_month": list(result.customers_by_month),
         "cost_items": [
-            {"name": c.name, "amount_eur": c.amount_eur, "source": c.source}
+            {
+                "name": c.name,
+                "amount_eur": c.amount_eur,
+                "source": c.source,
+                "cost_type": c.cost_type,
+            }
             for c in result.cost_items
         ],
         "computed_by": "python",
+        "finance": finance.as_dict(),
+        "price_conflict": price_conflict,
+        "owner_stated_price_eur": owner_price,
     }
 
     if trace_ctx:
@@ -174,12 +190,11 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         if span:
             span.end()
 
-    be = business_case["break_even_months"]
-    be_label = f"{be}mo" if be is not None else "none"
+    conflict_flag = " CONFLICT" if price_conflict else ""
     print(
         f"💼 Business Case [{log.provider}/{log.model}] "
         f"'{state['title'][:40]}' → viability={business_case['viability_score']} "
-        f"BE={be_label} computed_by=python ({log.latency_ms}ms)"
+        f"BE={finance.break_even_label}{conflict_flag} ({log.latency_ms}ms)"
     )
 
     return {

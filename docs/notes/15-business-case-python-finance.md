@@ -1,33 +1,45 @@
-# 15 — Business Case: assumptions from LLM, maths in Python
+# 15 — Business Case: shared context, Python finance, owner price
 
 ## Why
-Manual Groq run: Critic correctly flagged break-even **18 months** as impossible
-when Y1 revenue was ~€6k and costs €35–45k. Root cause: the LLM invented totals.
-Separately, the owner stated **€49/mo** but Business Case never received
-`owner_answers` (only Intake did).
+Manual Groq run: Critic flagged impossible break-even; owner €49 was ignored;
+LLM invented totals. Fix: shared context for all agents + deterministic maths.
 
-Serves: **#3 LLM quality** (auditable numbers) and **#4 Operations** (Critic can
-recompute).
+## Shared context (`build_idea_context`)
+Every agent prompt starts from the same block:
+- idea title/description
+- `owner_answers` (+ parsed `owner_stated_price_eur`)
+- completed stage outputs (evaluation / market / business finance)
+- latest `reviewer_feedback`
 
-## Context reaching each agent (after this change)
+Wired in Intake, Evaluator, Market, Business Case, Critic streams via
+`_load_owner_context()` + state fields.
 
-| Agent | title/desc | owner_answers | prior stages | reviewer_feedback |
-|-------|------------|---------------|--------------|-------------------|
-| Intake | ✓ | ✓ (in/out) | — | ✓ |
-| Evaluator | ✓ | ✗ (later) | — | ✓ |
-| Market | ✓ | ✗ (later) | evaluation | ✓ |
-| Business Case | ✓ | **✓ from last intake** | evaluation + market | ✓ |
-| Critic | ✓ | ✗ (later) | eval + market + business | ✓ |
+## Finance model (`compute_finance`)
+- `cost_items[].cost_type`: `one_time` | `monthly`
+- Break-even month m when:
+  `sum(revenue[1..m]) - sum(monthly_costs[1..m]) >= sum(one_time)`
+- Horizon **36** months (customers padded with last headcount)
+- If never: `break_even_label = "not reached within 36 months (…)"`
+  e.g. `monthly costs > monthly revenue`
 
-## Design
-1. LLM schema = assumptions only: `price_per_month`, `price_source`,
-   `customers_by_month`, `cost_items[{name,amount_eur,source}]`, risks, viability, reco.
-2. `app.agents.finance.compute_finance()` computes:
-   - monthly revenue = customers × price
-   - total cost = Σ cost_items
-   - break-even = first month cumulative revenue ≥ total cost (else `null`)
-3. Prompt rule: if owner stated a price → `price_per_month` must match, `price_source=owner`.
-4. UI shows Python totals + assumption sources.
+## Owner price validation
+- Parsed at Intake clarification save → `owner_stated_price_eur`
+- Business Case compares LLM `price_per_month`; mismatch → `price_conflict`
+  (surface in UI + Critic prompt) — not only `source=owner`
+
+## Critic
+Receives **Python `finance` dict** as authoritative numbers, plus
+`price_conflict` / assumptions — not free-text LLM totals.
+
+## Context matrix
+
+| Agent | owner_answers | prior stages | reviewer_feedback |
+|-------|---------------|--------------|-------------------|
+| Intake | ✓ | — | ✓ |
+| Evaluator | ✓ | — | ✓ |
+| Market | ✓ | evaluation | ✓ |
+| Business Case | ✓ | evaluation + market | ✓ |
+| Critic | ✓ | eval + market + **finance** | ✓ |
 
 ## Tests
 ```powershell
@@ -35,4 +47,4 @@ recompute).
 ```
 
 ## Interview line
-> "We stopped letting the LLM invent break-even — it only proposes priced assumptions with sources, Python computes revenue and break-even, and owner clarifications like €49/mo are wired into the Business Case prompt so the model can't silently ignore them."
+> "We stopped inventing break-even in the LLM — assumptions carry one_time vs monthly costs, Python computes a 36-month break-even, owner €49 is parsed and conflict-checked, and every agent including Critic shares the same idea context block."

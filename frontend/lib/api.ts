@@ -122,13 +122,15 @@ export interface BusinessCostItem {
   name: string;
   amount_eur: number;
   source: "owner" | "market" | "assumption" | string;
+  cost_type?: "one_time" | "monthly" | string;
 }
 
 export interface BusinessCaseOutput {
   estimated_cost_eur: string;
   estimated_revenue_yr1: string;
-  /** null when cumulative revenue never covers cost within the horizon */
+  /** null when not reached within 36 months */
   break_even_months: number | null;
+  break_even_label?: string;
   key_assumptions: string[];
   risk_factors: string[];
   viability_score: number;
@@ -137,8 +139,10 @@ export interface BusinessCaseOutput {
   price_source?: string;
   customers_by_month?: number[];
   cost_items?: BusinessCostItem[];
-  /** Always "python" for computed totals */
   computed_by?: string;
+  finance?: Record<string, unknown>;
+  price_conflict?: string | null;
+  owner_stated_price_eur?: number | null;
 }
 
 export interface CriticOutput {

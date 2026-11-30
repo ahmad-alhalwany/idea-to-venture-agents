@@ -795,12 +795,19 @@ function BusinessCasePanel({
         <div className="bg-amber-50 rounded-xl px-4 py-3">
           <p className="text-xs font-semibold text-amber-500 uppercase tracking-wide mb-1">Break-even (Python)</p>
           <p className="text-sm font-medium text-amber-900">
-            {businessCase.break_even_months == null
-              ? "Not within horizon"
-              : `${businessCase.break_even_months} months`}
+            {businessCase.break_even_label
+              ?? (businessCase.break_even_months == null
+                ? "Not within horizon"
+                : `${businessCase.break_even_months} months`)}
           </p>
         </div>
       </div>
+
+      {businessCase.price_conflict && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 font-medium">
+          {businessCase.price_conflict}
+        </div>
+      )}
 
       {(businessCase.price_per_month != null || (businessCase.cost_items?.length ?? 0) > 0) && (
         <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 px-4 py-3 space-y-2">
@@ -815,11 +822,21 @@ function BusinessCasePanel({
                   {businessCase.price_source}
                 </span>
               ) : null}
+              {businessCase.owner_stated_price_eur != null ? (
+                <span className="ml-1.5 text-[10px] text-gray-500">
+                  (owner stated €{businessCase.owner_stated_price_eur})
+                </span>
+              ) : null}
             </p>
           )}
           {(businessCase.cost_items ?? []).map((c, i) => (
-            <p key={i} className="text-xs text-gray-600 flex items-center gap-2">
+            <p key={i} className="text-xs text-gray-600 flex items-center gap-2 flex-wrap">
               <span>{c.name}: €{Number(c.amount_eur).toLocaleString()}</span>
+              {c.cost_type ? (
+                <span className="text-[10px] uppercase tracking-wide bg-white border border-emerald-200 text-emerald-700 px-1.5 py-0.5 rounded">
+                  {c.cost_type}
+                </span>
+              ) : null}
               <span className="text-[10px] uppercase tracking-wide bg-white border border-gray-200 text-gray-600 px-1.5 py-0.5 rounded">
                 {c.source}
               </span>

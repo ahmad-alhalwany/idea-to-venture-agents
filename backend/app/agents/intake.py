@@ -11,6 +11,7 @@ from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
 from app.agents.clarifications import apply_still_incomplete, should_escalate
+from app.agents.idea_context import build_idea_context
 from app.agents.state import IntakeOutput, IntakeState
 from app.llm.langfuse_client import create_span, create_trace, log_generation
 from app.llm.prompts import INTAKE_SYSTEM, build_intake_prompt
@@ -40,11 +41,22 @@ async def check_intake_node(state: IntakeState) -> dict:
     )
     span_id = span.id if span else None
 
-    user_prompt = build_intake_prompt(
-        state["title"],
-        state["description"],
-        reviewer_feedback=state.get("reviewer_feedback"),
+    shared = build_idea_context(
+        title=state["title"],
+        description=state["description"],
         owner_answers=state.get("owner_answers"),
+        owner_stated_price_eur=state.get("owner_stated_price_eur"),
+        reviewer_feedback=state.get("reviewer_feedback"),
+    )
+    user_prompt = (
+        shared
+        + "\n\n"
+        + build_intake_prompt(
+            state["title"],
+            state["description"],
+            reviewer_feedback=None,
+            owner_answers=None,  # already in shared context
+        )
     )
 
     result, log = await call_llm_structured(

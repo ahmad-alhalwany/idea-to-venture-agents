@@ -256,12 +256,12 @@ Use those exact JSON field names; keep the JSON compact."""
 
 BUSINESS_CASE_SYSTEM = """You are a senior financial analyst at a German enterprise company.
 You do NOT compute totals or break-even. You only propose structured ASSUMPTIONS.
-Python will compute revenue, total cost, and break-even from your assumptions.
+Python will compute revenue, total cost, and break-even from your assumptions (36-month horizon).
 
 Rules:
-- If the owner stated a price (e.g. €49/mo), price_per_month MUST equal that number and price_source MUST be 'owner'.
-- Every cost_item needs source: owner | market | assumption.
-- customers_by_month: 12 integers (customers active that month). Keep growth realistic.
+- If Owner-stated price is present, price_per_month MUST equal that number and price_source MUST be 'owner'.
+- Every cost_item needs source (owner|market|assumption) AND cost_type (one_time|monthly).
+- customers_by_month: up to 36 integers (pad growth realistically; Python extends to 36 months).
 - Do not invent revenue or break-even fields — they are computed outside the model.
 - Honest go / hold / no_go based on whether the assumptions look viable.
 
@@ -275,37 +275,25 @@ Always respond with valid JSON matching the required schema."""
 
 
 def build_business_case_prompt(
-    title: str,
-    description: str,
+    *,
+    shared_context: str,
     evaluation_summary: str,
     evaluation_score: int,
     market_size: str,
     opportunity_score: int,
     market_recommendation: str,
     key_insights: list[str],
-    reviewer_feedback: str | None = None,
     kb_excerpts: list[dict] | None = None,
-    owner_answers: str | None = None,
+    owner_stated_price_eur: float | None = None,
 ) -> str:
-    """
-    يمرّر نتائج Evaluator + Market + owner_answers كـ context.
-    الأرقام النهائية تُحسب في Python من الافتراضات.
-    """
+    """Assumptions-only prompt; shared_context comes from build_idea_context()."""
     insights_text = "\n".join(f"  - {s}" for s in key_insights) or "  - (none)"
-    feedback_block = ""
-    if reviewer_feedback and reviewer_feedback.strip():
-        feedback_block = f"""
-**Reviewer feedback from previous run (address this explicitly):**
-{reviewer_feedback.strip()}
-"""
-    owner_block = ""
-    if owner_answers and owner_answers.strip():
-        owner_block = f"""
-**Owner answers (from Intake clarifications — authoritative for stated prices/volumes):**
-{owner_answers.strip()}
-
-If the owner stated a subscription/price, price_per_month must match it and price_source=owner.
-"""
+    price_rule = ""
+    if owner_stated_price_eur is not None:
+        price_rule = (
+            f"\nHARD RULE: price_per_month MUST be {owner_stated_price_eur:g} "
+            "and price_source=owner.\n"
+        )
     kb_block = ""
     if kb_excerpts:
         parts = []
@@ -315,34 +303,29 @@ If the owner stated a subscription/price, price_per_month must match it and pric
                 f"    {str(k.get('content', ''))[:400]}"
             )
         kb_block = f"""
-**Business-case knowledge base excerpts (cite sources):**
+**Business-case knowledge base excerpts:**
 {chr(10).join(parts)}
 """
-    return f"""Propose financial ASSUMPTIONS for the following idea (do not compute totals):
-
-**Title:** {title}
-
-**Description:** {description}
-{owner_block}
+    return f"""{shared_context}
+{price_rule}
 **Prior Evaluation (score: {evaluation_score}/10):**
 {evaluation_summary}
 
-**Prior Market Analysis:**
+**Prior Market Analysis (detail):**
 - Market size: {market_size}
 - Opportunity score: {opportunity_score}/10
 - Market recommendation: {market_recommendation}
 - Key insights:
 {insights_text}
-{kb_block}{feedback_block}
-Return JSON fields:
-1. price_per_month (number, EUR)
+{kb_block}
+Propose ASSUMPTIONS only (Python computes totals). Return JSON:
+1. price_per_month (number)
 2. price_source: owner | market | assumption
-3. customers_by_month (12 integers)
-4. cost_items: [{{name, amount_eur, source}}] — source is owner | market | assumption
+3. customers_by_month (1-36 integers)
+4. cost_items: [{{name, amount_eur, source, cost_type}}] — cost_type is one_time | monthly
 5. risk_factors (3-5)
 6. viability_score (1-10)
 7. recommendation: go | hold | no_go"""
-
 
 # ── Critic Agent ──────────────────────────────────────────────
 
@@ -353,9 +336,8 @@ from Evaluation, Market Analysis, and Business Case.
 Be adversarial but fair:
 - Find weaknesses, over-optimism, and missing evidence
 - Flag contradictions between agents (e.g. high opportunity but weak economics)
-- Re-check Business Case arithmetic: revenue/cost/break-even are computed in Python from
-  price_per_month, customers_by_month, cost_items — flag impossible break-even claims
-- List critical missing information before a go decision
+- Business Case numbers come from Python compute_finance (see finance block) — treat that
+  as ground truth, not any free-text LLM narrative. Flag price_conflict if present.
 - Prefer 'revise' or 'kill' when evidence is thin — do not rubber-stamp
 
 Scoring guidelines for confidence_in_pipeline:
@@ -368,28 +350,20 @@ Always respond with valid JSON matching the required schema."""
 
 
 def build_critic_prompt(
-    title: str,
-    description: str,
+    *,
+    shared_context: str,
     evaluation: dict,
     market_analysis: dict,
     business_case: dict,
-    reviewer_feedback: str | None = None,
 ) -> str:
     """
-    يمرّر كل مخرجات الـ pipeline للـ Critic.
-    بدون هذا، المراجعة العدائية بلا محتوى.
+    Critic sees shared context + Python finance from Business Case.
     """
-    feedback_block = ""
-    if reviewer_feedback and reviewer_feedback.strip():
-        feedback_block = f"""
-**Reviewer feedback from previous run (address this explicitly):**
-{reviewer_feedback.strip()}
-"""
-    return f"""Critically review the following multi-agent pipeline outputs for one idea.
-
-**Idea Title:** {title}
-
-**Idea Description:** {description}
+    finance = business_case.get("finance") if isinstance(business_case, dict) else None
+    price_conflict = (
+        business_case.get("price_conflict") if isinstance(business_case, dict) else None
+    )
+    return f"""{shared_context}
 
 **Evaluation Agent output:**
 {evaluation}
@@ -397,9 +371,20 @@ def build_critic_prompt(
 **Market Analysis Agent output:**
 {market_analysis}
 
-**Business Case Agent output:**
-{business_case}
-{feedback_block}
+**Business Case — Python finance (authoritative):**
+{finance or business_case}
+
+**Business Case — price_conflict:** {price_conflict!r}
+
+**Business Case — assumptions / risks / recommendation:**
+- price_per_month: {business_case.get('price_per_month') if isinstance(business_case, dict) else None}
+- price_source: {business_case.get('price_source') if isinstance(business_case, dict) else None}
+- cost_items: {business_case.get('cost_items') if isinstance(business_case, dict) else None}
+- break_even_label: {business_case.get('break_even_label') if isinstance(business_case, dict) else None}
+- viability_score: {business_case.get('viability_score') if isinstance(business_case, dict) else None}
+- recommendation: {business_case.get('recommendation') if isinstance(business_case, dict) else None}
+- risk_factors: {business_case.get('risk_factors') if isinstance(business_case, dict) else None}
+
 Provide:
 1. overall_risk: 'low', 'medium', or 'high'
 2. weaknesses (3-6 concrete critiques)

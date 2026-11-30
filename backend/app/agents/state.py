@@ -44,6 +44,7 @@ class IntakeState(TypedDict):
     description:  str
     reviewer_feedback: Optional[str]  # ملاحظات المراجع عند edit (مسار منفصل)
     owner_answers: Optional[str]      # أجوبة الـ owner على clarifying questions
+    owner_stated_price_eur: Optional[float]  # سعر منظم مُستخرج من الأجوبة
     clarification_round: int          # عدد جولات أجوبة الـ owner (max 2)
 
     intake_result:     Optional[IntakeOutput]
@@ -107,6 +108,8 @@ class EvaluatorState(TypedDict):
     viewer_role:  Optional[str]
     # تعليق الـ reviewer عند decision=edited → يُمرَّر لإعادة التقييم
     reviewer_feedback: Optional[str]
+    owner_answers: Optional[str]
+    owner_stated_price_eur: Optional[float]
 
     # Output من الـ LLM node
     evaluation:   Optional[EvaluationOutput]
@@ -185,6 +188,8 @@ class MarketAnalysisState(TypedDict):
     description:  str
     evaluation:   Optional[EvaluationOutput]   # ← من الـ Evaluator Agent
     reviewer_feedback: Optional[str]
+    owner_answers: Optional[str]
+    owner_stated_price_eur: Optional[float]
 
     # Output من هذا الـ Agent
     market_analysis:    Optional[MarketOutput]
@@ -207,32 +212,35 @@ class CostItemInfo(TypedDict):
     name: str
     amount_eur: float
     source: str  # owner | market | assumption
+    cost_type: str  # one_time | monthly
 
 
 class BusinessCaseOutput(TypedDict):
     """
     الناتج: افتراضات من الـ LLM + أرقام محسوبة في Python.
-    estimated_* و break_even_months دائماً من compute_finance().
+    estimated_* و break_even_* دائماً من compute_finance().
+    finance: dict كامل للـ Critic.
     """
     estimated_cost_eur:    str
     estimated_revenue_yr1: str
-    break_even_months:     Optional[int]  # None = not within customers_by_month horizon
+    break_even_months:     Optional[int]
+    break_even_label:      str
     key_assumptions:       list[str]
     risk_factors:          list[str]
     viability_score:       int
-    recommendation:        str  # "go" | "hold" | "no_go"
-    # Structured assumptions (audit / UI)
+    recommendation:        str
     price_per_month:       float
     price_source:          str
     customers_by_month:    list[int]
     cost_items:            list[CostItemInfo]
-    computed_by:           str  # always "python"
+    computed_by:           str
+    finance:               dict
+    price_conflict:        Optional[str]
+    owner_stated_price_eur: Optional[float]
 
 
 class BusinessCaseState(TypedDict):
-    """
-    يستقبل evaluation + market_analysis + owner_answers.
-    """
+    """يستقبل evaluation + market_analysis + owner_answers."""
     idea_id:      str
     owner_id:     str
     stage_run_id: str
@@ -243,6 +251,7 @@ class BusinessCaseState(TypedDict):
     evaluation:      Optional[EvaluationOutput]
     market_analysis: Optional[MarketOutput]
     owner_answers:     Optional[str]
+    owner_stated_price_eur: Optional[float]
     reviewer_feedback: Optional[str]
 
     business_case:     Optional[BusinessCaseOutput]
@@ -281,6 +290,8 @@ class CriticState(TypedDict):
     market_analysis: Optional[MarketOutput]
     business_case:   Optional[BusinessCaseOutput]
     reviewer_feedback: Optional[str]
+    owner_answers: Optional[str]
+    owner_stated_price_eur: Optional[float]
 
     critique:          Optional[CriticOutput]
     llm_call_log:      Optional[dict]

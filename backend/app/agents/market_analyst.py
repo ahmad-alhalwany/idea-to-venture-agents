@@ -28,6 +28,7 @@ from app.llm.prompts import (
     build_market_prompt,
     build_market_search_queries_prompt,
 )
+from app.agents.idea_context import build_idea_context
 from app.llm.wrapper import call_llm_structured, configured_provider_chain
 from app.tools.web_search import SearchHit, format_hits_for_prompt, search_web
 
@@ -129,12 +130,25 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
     )
     span_id = span.id if span else None
 
-    # 2. LLM يولّد 2-3 search queries (مش عنوان الفكرة كـ brand)
-    queries_prompt = build_market_search_queries_prompt(
+    shared = build_idea_context(
         title=state["title"],
         description=state["description"],
+        owner_answers=state.get("owner_answers"),
+        owner_stated_price_eur=state.get("owner_stated_price_eur"),
+        evaluation=evaluation if evaluation else None,
         reviewer_feedback=state.get("reviewer_feedback"),
-        evaluation_summary=eval_summary,
+    )
+
+    # 2. LLM يولّد 2-3 search queries (مش عنوان الفكرة كـ brand)
+    queries_prompt = (
+        shared
+        + "\n\n"
+        + build_market_search_queries_prompt(
+            title=state["title"],
+            description=state["description"],
+            reviewer_feedback=None,
+            evaluation_summary=eval_summary,
+        )
     )
     queries_out, q_log = await call_llm_structured(
         system_prompt=MARKET_SEARCH_QUERIES_SYSTEM,
@@ -173,14 +187,18 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
     )
 
     # 4. بناء الـ prompt مع context من الـ Evaluator + البحث
-    user_prompt = build_market_prompt(
-        title=state["title"],
-        description=state["description"],
-        evaluation_summary=eval_summary,
-        evaluation_score=eval_score,
-        strengths=strengths,
-        reviewer_feedback=state.get("reviewer_feedback"),
-        research_block=research_block,
+    user_prompt = (
+        shared
+        + "\n\n"
+        + build_market_prompt(
+            title=state["title"],
+            description=state["description"],
+            evaluation_summary=eval_summary,
+            evaluation_score=eval_score,
+            strengths=strengths,
+            reviewer_feedback=None,
+            research_block=research_block,
+        )
     )
 
     # 5. استدعاء الـ LLM للتحليل (عبر الـ wrapper فقط)
