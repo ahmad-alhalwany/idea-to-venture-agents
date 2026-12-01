@@ -36,6 +36,12 @@ on:
       - ".github/workflows/evals.yml"
   workflow_dispatch:
 
+# app.core.config.Settings requires these at import time (app/db/session.py builds
+# the engine on import). Evals never connect to Postgres; dummy values only.
+env:
+  DATABASE_URL: postgresql+asyncpg://ci:ci@127.0.0.1:5432/ci_unused
+  SECRET_KEY: ci-only-not-a-secret
+
 jobs:
   evals-mock:
     name: Eval suite + regression (mock LLM)
