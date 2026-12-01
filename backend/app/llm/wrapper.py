@@ -74,29 +74,45 @@ class LLMAllProvidersFailed(Exception):
     def user_message(self) -> str:
         """Short per-provider reasons for the UI; full detail stays in logs/DB."""
         if not self.attempt_logs:
-            return str(self)
+            return "All LLM providers failed (details in server logs)"
         lines = ["All LLM providers failed:"]
         for log in self.attempt_logs:
-            lines.append(f"• {log.provider}: {_brief_provider_reason(log)}")
+            lines.append(
+                f"• {log.provider}: "
+                f"{brief_provider_reason(log.status, log.error_message, log.finish_reason, log.latency_ms)}"
+            )
         return "\n".join(lines)
 
 
-def _brief_provider_reason(log: LLMCallLog) -> str:
-    if log.status == "timeout":
-        return f"timed out ({log.latency_ms}ms)"
-    err = (log.error_message or "").lower()
-    fr = (log.finish_reason or "").lower()
-    if fr == "length" or "truncated" in err or "finish_reason=length" in err:
+def brief_provider_reason(
+    status: str,
+    error_message: str | None,
+    finish_reason: str | None = None,
+    latency_ms: int = 0,
+) -> str:
+    """Safe one-line reason for the UI. Never echoes provider text (it can carry
+    org IDs, keys or prompts); full detail stays in llm_calls / server logs."""
+    if status == "timeout":
+        return f"timed out ({latency_ms}ms)"
+    err = (error_message or "").lower()
+    if (finish_reason or "").lower() == "length" or "truncated" in err or "finish_reason=length" in err:
         return "response truncated (hit max tokens)"
+    if "invalid_api_key" in err or re.search(r"\b(401|403)\b", err):
+        return "authentication failed (check API key)"
+    if "rate_limit" in err or "rate limit" in err or re.search(r"\b429\b", err):
+        return "rate limited"
+    if "json_validate_failed" in err or "failed to validate json" in err:
+        return "returned invalid JSON"
     if "validation" in err or "failed to parse" in err or "missing" in err:
         return "output did not match schema"
-    if log.error_message:
-        # keep UI short — strip class prefixes
-        msg = log.error_message
-        if ": " in msg:
-            msg = msg.split(": ", 1)[-1]
-        return msg[:140]
-    return log.status
+    if "repeat limit" in err:
+        return "generation aborted (repetition)"
+    if "connect" in err or "unreachable" in err:
+        return "unreachable"
+    code = re.search(r"(?:error code|status code)\D{0,3}(\d{3})", err)
+    if code:
+        return f"HTTP {code.group(1)} error"
+    return "error (details in server logs)" if error_message else status
 
 
 def llm_mode() -> str:

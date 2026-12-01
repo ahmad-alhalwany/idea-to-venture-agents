@@ -58,7 +58,7 @@ from app.db.models import (
 )
 from app.db.pipeline_ops import advance_stage, bind_thread
 from app.db.session import AsyncSessionLocal, MigrationsSessionLocal, get_db_session
-from app.llm.wrapper import LLMAllProvidersFailed
+from app.llm.wrapper import LLMAllProvidersFailed, brief_provider_reason
 
 router = APIRouter(prefix="/ideas", tags=["runs"])
 
@@ -333,6 +333,13 @@ async def _save_llm_call_log(log: dict) -> None:
         except Exception as e:
             await session.rollback()
             print(f"⚠️  Failed to save llm_call_log: {e}")
+
+
+def _ui_error(exc: BaseException) -> str:
+    """Stage failure text for SSE + stage_runs.error_message (shown in the UI): no raw exception text."""
+    if isinstance(exc, LLMAllProvidersFailed):
+        return exc.user_message()
+    return f"Stage failed: {type(exc).__name__} (details in server logs)"
 
 
 async def _save_provider_failure_logs(
@@ -999,11 +1006,11 @@ async def intake_stream(
             if stage_run_id is not None:
                 await _mark_stage_run_failed(
                     stage_run_id,
-                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                    _ui_error(exc),
                 )
             yield sse(
                 "error",
-                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                message=_ui_error(exc),
             )
 
     return StreamingResponse(
@@ -1892,11 +1899,11 @@ async def critic_stream(
             if stage_run_id is not None:
                 await _mark_stage_run_failed(
                     stage_run_id,
-                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                    _ui_error(exc),
                 )
             yield sse(
                 "error",
-                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                message=_ui_error(exc),
             )
 
     return StreamingResponse(
@@ -2073,11 +2080,11 @@ async def business_stream(
             if stage_run_id is not None:
                 await _mark_stage_run_failed(
                     stage_run_id,
-                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                    _ui_error(exc),
                 )
             yield sse(
                 "error",
-                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                message=_ui_error(exc),
             )
 
     return StreamingResponse(
@@ -2250,11 +2257,11 @@ async def market_stream(
             if stage_run_id is not None:
                 await _mark_stage_run_failed(
                     stage_run_id,
-                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                    _ui_error(exc),
                 )
             yield sse(
                 "error",
-                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                message=_ui_error(exc),
             )
 
     return StreamingResponse(
@@ -2410,11 +2417,11 @@ async def evaluate_stream(
             if stage_run_id is not None:
                 await _mark_stage_run_failed(
                     stage_run_id,
-                    exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                    _ui_error(exc),
                 )
             yield sse(
                 "error",
-                message=exc.user_message() if isinstance(exc, LLMAllProvidersFailed) else str(exc),
+                message=_ui_error(exc),
             )
 
     return StreamingResponse(
@@ -2513,7 +2520,10 @@ async def get_idea_costs(
                 tokens_in=int(call.tokens_in or 0),
                 tokens_out=int(call.tokens_out or 0),
                 cost_eur=float(call.cost_eur or 0),
-                error_message=call.error_message,
+                error_message=(
+                    brief_provider_reason(call.status, call.error_message, call.finish_reason, int(call.latency_ms or 0))
+                    if call.error_message else None
+                ),
                 finish_reason=getattr(call, "finish_reason", None),
                 is_mock=(call.provider == "mock" or call.model == "mock-v1"),
                 called_at=call.called_at,
