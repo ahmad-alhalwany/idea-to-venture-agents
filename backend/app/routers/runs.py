@@ -522,6 +522,34 @@ async def _load_owner_context(db: AsyncSession, idea_id: uuid.UUID) -> tuple[str
     return answers, extract_owner_price_eur(answers)
 
 
+async def _pending_send_back_feedback(
+    db: AsyncSession, idea_id: uuid.UUID, stage: str
+) -> str | None:
+    """Critic send-back feedback for `stage`, stored on the approval, until a
+    non-failed run of that stage has started after it (a failed retry keeps it)."""
+    row = (await db.execute(
+        select(Approval.edit_payload, Approval.decided_at)
+        .where(
+            Approval.idea_id == idea_id,
+            Approval.decision == ApprovalDecision.SEND_BACK.value,
+            Approval.edit_payload["send_back_to"].astext == stage,
+        )
+        .order_by(Approval.decided_at.desc())
+        .limit(1)
+    )).first()
+    if row is None:
+        return None
+    consumed = (await db.execute(
+        select(func.count()).select_from(StageRun).where(
+            StageRun.idea_id == idea_id,
+            StageRun.stage == stage,
+            StageRun.started_at > row.decided_at,
+            StageRun.status != StageRunStatus.FAILED.value,
+        )
+    )).scalar_one()
+    return None if consumed else (row.edit_payload or {}).get("feedback")
+
+
 _NON_DISPLAY_STATUSES = frozenset(
     {
         StageRunStatus.FAILED.value,
@@ -873,6 +901,7 @@ async def intake_stream(
         return f"data: {json.dumps({'type': event_type, **data})}\n\n"
 
     async def generate():
+        nonlocal feedback
         stage_run_id: uuid.UUID | None = None
         try:
             yield sse("connected", message="Connected to intake stream")
@@ -899,6 +928,10 @@ async def intake_stream(
                         StageRun.stage == IdeaStage.INTAKE.value,
                     )
                 )).scalar_one()
+
+                # send-back feedback lives on the approval; don't rely on the browser passing it
+                if not (feedback and feedback.strip()):
+                    feedback = await _pending_send_back_feedback(db, idea_id, IdeaStage.INTAKE.value)
 
                 stage_run = StageRun(
                     idea_id=idea_id,
@@ -1943,6 +1976,7 @@ async def business_stream(
         return f"data: {payload}\n\n"
 
     async def generate():
+        nonlocal feedback
         stage_run_id: uuid.UUID | None = None
         try:
             yield sse("connected", message="Connected to business case stream")
@@ -1995,6 +2029,10 @@ async def business_stream(
                         StageRun.stage == IdeaStage.BUSINESS_CASE.value,
                     )
                 )).scalar_one()
+
+                # send-back feedback lives on the approval; don't rely on the browser passing it
+                if not (feedback and feedback.strip()):
+                    feedback = await _pending_send_back_feedback(db, idea_id, IdeaStage.BUSINESS_CASE.value)
 
                 stage_run = StageRun(
                     idea_id=idea_id,
@@ -2128,6 +2166,7 @@ async def market_stream(
         return f"data: {payload}\n\n"
 
     async def generate():
+        nonlocal feedback
         stage_run_id: uuid.UUID | None = None
         try:
             yield sse("connected", message="Connected to market analysis stream")
@@ -2169,6 +2208,10 @@ async def market_stream(
                         StageRun.stage == IdeaStage.MARKET_ANALYSIS.value,
                     )
                 )).scalar_one()
+
+                # send-back feedback lives on the approval; don't rely on the browser passing it
+                if not (feedback and feedback.strip()):
+                    feedback = await _pending_send_back_feedback(db, idea_id, IdeaStage.MARKET_ANALYSIS.value)
 
                 stage_run = StageRun(
                     idea_id=idea_id,
@@ -2305,6 +2348,7 @@ async def evaluate_stream(
         return f"data: {payload}\n\n"
 
     async def generate():
+        nonlocal feedback
         stage_run_id: uuid.UUID | None = None
         try:
             yield sse("connected", message="Connected to evaluation stream")
@@ -2331,6 +2375,10 @@ async def evaluate_stream(
                         StageRun.stage == IdeaStage.EVALUATION.value,
                     )
                 )).scalar_one()
+
+                # send-back feedback lives on the approval; don't rely on the browser passing it
+                if not (feedback and feedback.strip()):
+                    feedback = await _pending_send_back_feedback(db, idea_id, IdeaStage.EVALUATION.value)
 
                 stage_run = StageRun(
                     idea_id=idea_id,
