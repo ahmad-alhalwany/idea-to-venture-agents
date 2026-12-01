@@ -1110,18 +1110,19 @@ async def decide_on_evaluation(
         stage_run_id = stage_run.id
         pre_output = dict(stage_run.agent_output or {})
 
-    if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Edit requires a non-empty comment (reviewer feedback)",
-        )
+        # Validate inside the claim's transaction: a 400 here rolls back 'deciding'
+        if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Edit requires a non-empty comment (reviewer feedback)",
+            )
 
-    override_payload = _require_override_comment(
-        stage=IdeaStage.EVALUATION.value,
-        decision=body.decision,
-        comment=body.comment,
-        agent_output=pre_output,
-    )
+        override_payload = _require_override_comment(
+            stage=IdeaStage.EVALUATION.value,
+            decision=body.decision,
+            comment=body.comment,
+            agent_output=pre_output,
+        )
 
     try:
         result = await graph.ainvoke(
@@ -1269,18 +1270,19 @@ async def decide_on_market(
         stage_run_id = stage_run.id
         pre_output = dict(stage_run.agent_output or {})
 
-    if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Edit requires a non-empty comment (reviewer feedback)",
-        )
+        # Validate inside the claim's transaction: a 400 here rolls back 'deciding'
+        if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Edit requires a non-empty comment (reviewer feedback)",
+            )
 
-    override_payload = _require_override_comment(
-        stage=IdeaStage.MARKET_ANALYSIS.value,
-        decision=body.decision,
-        comment=body.comment,
-        agent_output=pre_output,
-    )
+        override_payload = _require_override_comment(
+            stage=IdeaStage.MARKET_ANALYSIS.value,
+            decision=body.decision,
+            comment=body.comment,
+            agent_output=pre_output,
+        )
 
     try:
         result = await graph.ainvoke(
@@ -1426,18 +1428,19 @@ async def decide_on_business_case(
         stage_run_id = stage_run.id
         pre_output = dict(stage_run.agent_output or {})
 
-    if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Edit requires a non-empty comment (reviewer feedback)",
-        )
+        # Validate inside the claim's transaction: a 400 here rolls back 'deciding'
+        if body.decision == ApprovalDecision.EDITED and not (body.comment or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Edit requires a non-empty comment (reviewer feedback)",
+            )
 
-    override_payload = _require_override_comment(
-        stage=IdeaStage.BUSINESS_CASE.value,
-        decision=body.decision,
-        comment=body.comment,
-        agent_output=pre_output,
-    )
+        override_payload = _require_override_comment(
+            stage=IdeaStage.BUSINESS_CASE.value,
+            decision=body.decision,
+            comment=body.comment,
+            agent_output=pre_output,
+        )
 
     try:
         result = await graph.ainvoke(
@@ -1609,13 +1612,14 @@ async def decide_on_critic(
         stage_run_id = stage_run.id
         pre_output = dict(stage_run.agent_output or {})
 
-    # Override check before graph resume (Approve vs revise/kill)
-    override_payload = _require_override_comment(
-        stage=IdeaStage.CRITIC.value,
-        decision=body.decision,
-        comment=body.comment,
-        agent_output=pre_output,
-    )
+        # Validate inside the claim's transaction: a 400 here rolls back 'deciding'
+        # Override check before graph resume (Approve vs revise/kill)
+        override_payload = _require_override_comment(
+            stage=IdeaStage.CRITIC.value,
+            decision=body.decision,
+            comment=body.comment,
+            agent_output=pre_output,
+        )
 
     try:
         result = await graph.ainvoke(
