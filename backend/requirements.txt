@@ -20,14 +20,14 @@ python-jose[cryptography]==3.3.0
 bcrypt==4.2.1
 
 # AI / LangGraph
-langchain-core==0.3.25
-langgraph>=1.2.24
+langchain-core==1.8.5
+langgraph==1.2.24
 langgraph-checkpoint-postgres==3.2.1
 psycopg[binary]>=3.3.9
 psycopg-pool==3.3.3
-langchain-google-genai==2.0.7
-langchain-groq==0.2.1
-langchain-ollama==0.2.1
+langchain-google-genai==3.2.0
+langchain-groq==1.2.1
+langchain-ollama==1.2.0
 
 # Redis
 redis[asyncio]==5.2.1
