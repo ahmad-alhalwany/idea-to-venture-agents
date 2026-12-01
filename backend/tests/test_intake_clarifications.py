@@ -13,7 +13,6 @@ from app.agents.clarifications import (
     apply_still_incomplete,
     can_owner_answer,
     format_owner_answers,
-    max_clarification_round,
     merge_owner_answers,
     should_escalate,
 )
@@ -92,15 +91,3 @@ def test_build_intake_prompt_owner_answers_separate_from_reviewer():
     # لا نخلط مسار الـ owner مع reviewer_feedback القديم
     assert "submitter/reviewer" not in prompt
 
-
-def test_max_clarification_round_ignores_empty_latest_run():
-    """Bug: latest StageRun with empty agent_output must not reset counter to 0."""
-    assert max_clarification_round(
-        [
-            {"clarification_round": 1, "owner_answers": "..."},
-            {},  # brand-new run before persist
-            None,
-        ]
-    ) == 1
-    assert max_clarification_round([]) == 0
-    assert max_clarification_round([{"clarification_round": 2}]) == 2

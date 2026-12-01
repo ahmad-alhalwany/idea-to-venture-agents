@@ -60,11 +60,10 @@ DEMO_IDEAS: list[tuple[str, str]] = [
 async def _wipe_pipeline() -> None:
     async with MigrationsSessionLocal() as session:
         async with session.begin():
-            # Order respects FKs; audit_logs kept but idea_id nulled where needed
+            # Order respects FKs; audit_logs is immutable (trigger) and has no FK to ideas, so it is left as-is
             await session.execute(text("DELETE FROM approvals"))
             await session.execute(text("DELETE FROM llm_calls"))
             await session.execute(text("DELETE FROM stage_runs"))
-            await session.execute(text("UPDATE audit_logs SET idea_id = NULL, stage_run_id = NULL"))
             await session.execute(text("DELETE FROM ideas"))
             print("wiped ideas / stage_runs / approvals / llm_calls")
 

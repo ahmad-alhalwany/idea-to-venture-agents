@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     llm_timeout_ollama: int = 180
     # Groq completions were truncating Market JSON mid-string
     llm_max_tokens_groq: int = 4096
+    # Ollama: default 4096 ctx silently truncates the Critic prompt; cap output so a bad
+    # generation fails fast instead of running into llm_timeout_ollama
+    ollama_num_ctx: int = 8192
+    llm_max_tokens_ollama: int = 2048
+    # None = Ollama decides. 0 = CPU only: partial GPU offload + JSON mode emitted
+    # garbage tokens on some machines (llama3.2, Ollama 0.40)
+    ollama_num_gpu: int | None = None
 
     # ── Langfuse (self-hosted observability) ────────────────
     # قيم فارغة → tracing معطَّل gracefully (لا يفشل الـ startup)

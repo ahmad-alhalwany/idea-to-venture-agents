@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.pipeline_ops import set_embedding
 from app.db.session import RLSContext, get_db_session
-from app.rag.embeddings import embed_with_meta, format_vector_literal
+from app.rag.embeddings import MOCK_MODEL, embed_with_meta, format_vector_literal
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,12 @@ async def embed_and_store_idea(
     return result.vector
 
 
+# nomic-embed-text: unrelated ideas score ~0.52-0.69, true paraphrases ~0.75-0.93.
+# Same cutoff as DUP_SIM_THRESHOLD in tests/evals/test_retrieval.py.
+# shortcut: tuned on a 16-case set + QA ideas (no held-out split), re-tune on real data.
+SIMILAR_IDEA_MIN_SIM = 0.72
+
+
 async def find_similar_ideas(
     *,
     rls_ctx: RLSContext,
@@ -71,6 +77,7 @@ async def find_similar_ideas(
     embedding_model: str,
     exclude_idea_id: uuid.UUID | None = None,
     limit: int = 5,
+    min_similarity: float | None = None,
 ) -> list[SimilarIdea]:
     """
     Top-k by cosine distance. Runs as app_user with JWT RLS context —
@@ -131,6 +138,7 @@ async def find_similar_ideas(
                 similarity=float(row["similarity"]),
             )
             for row in rows
+            if min_similarity is None or float(row["similarity"]) >= min_similarity
         ]
 
 
@@ -213,6 +221,8 @@ async def retrieve_for_idea(
         embedding_model=result.model,
         exclude_idea_id=idea_id,
         limit=5,
+        # mock vectors live on a different similarity scale (offline/CI only)
+        min_similarity=None if result.model == MOCK_MODEL else SIMILAR_IDEA_MIN_SIM,
     )
     kb = await search_kb(
         rls_ctx=rls_ctx,
