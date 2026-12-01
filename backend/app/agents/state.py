@@ -274,7 +274,7 @@ class CriticOutput(TypedDict):
     """
     overall_risk:            str          # "low" | "medium" | "high"
     weaknesses:              list[str]
-    contradictions:          list[str]
+    contradictions:          list[dict]   # {issue, a: {agent, field}, b: {agent, field}}
     missing_info:            list[str]
     confidence_in_pipeline:  int          # 1-10
     recommendation:          str          # "advance" | "revise" | "kill"

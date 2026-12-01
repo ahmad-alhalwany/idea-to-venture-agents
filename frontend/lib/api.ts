@@ -145,10 +145,22 @@ export interface BusinessCaseOutput {
   owner_stated_price_eur?: number | null;
 }
 
+export interface SourceRef {
+  agent: "owner" | "evaluation" | "market_analysis" | "business_case";
+  field: string;
+}
+
+export interface Contradiction {
+  issue: string;
+  a: SourceRef;
+  b: SourceRef;
+}
+
 export interface CriticOutput {
   overall_risk: "low" | "medium" | "high";
   weaknesses: string[];
-  contradictions: string[];
+  // plain strings in critiques saved before sources were required
+  contradictions: (Contradiction | string)[];
   missing_info: string[];
   confidence_in_pipeline: number;
   recommendation: "advance" | "revise" | "kill";

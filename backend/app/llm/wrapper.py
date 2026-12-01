@@ -730,7 +730,11 @@ async def call_llm_mock(
                 "Competitive response not fully modeled",
             ],
             "contradictions": [
-                "Market opportunity looks strong while break-even is relatively long",
+                {
+                    "issue": "Market opportunity looks strong while break-even is relatively long",
+                    "a": {"agent": "market_analysis", "field": "opportunity_score"},
+                    "b": {"agent": "business_case", "field": "break_even_label"},
+                },
             ],
             "missing_info": [
                 "Pilot customer letters of intent",

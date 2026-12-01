@@ -1244,7 +1244,17 @@ function CriticPanel({
           <ul className="space-y-1">
             {critique.contradictions.map((c, i) => (
               <li key={i} className="text-xs text-gray-600 flex gap-1.5">
-                <span className="text-red-400 mt-0.5">•</span> {c}
+                <span className="text-red-400 mt-0.5">•</span>
+                {typeof c === "string" ? (
+                  c
+                ) : (
+                  <span>
+                    {c.issue}{" "}
+                    <span className="text-gray-400 font-mono">
+                      [{c.a.agent}.{c.a.field} vs {c.b.agent}.{c.b.field}]
+                    </span>
+                  </span>
+                )}
               </li>
             ))}
           </ul>

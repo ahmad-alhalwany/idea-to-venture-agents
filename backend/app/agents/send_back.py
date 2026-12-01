@@ -9,6 +9,15 @@ Later-stage outputs are marked stale until the pipeline re-runs them.
 
 from __future__ import annotations
 
+from typing import Any
+
+
+def format_contradiction(c: Any) -> str:
+    """'issue [a.agent.field vs b.agent.field]'; legacy rows were plain strings."""
+    if isinstance(c, str):
+        return c
+    return f"{c['issue']} [{c['a']['agent']}.{c['a']['field']} vs {c['b']['agent']}.{c['b']['field']}]"
+
 # Linear pipeline order (excluding terminal venture_ready / rejected)
 PIPELINE_ORDER = (
     "intake",
@@ -59,7 +68,7 @@ def compose_send_back_feedback(
         parts.append("Weaknesses:\n" + "\n".join(f"- {w}" for w in weaknesses))
     contradictions = c.get("contradictions") or []
     if contradictions:
-        parts.append("Contradictions:\n" + "\n".join(f"- {x}" for x in contradictions))
+        parts.append("Contradictions:\n" + "\n".join(f"- {format_contradiction(x)}" for x in contradictions))
     missing = c.get("missing_info") or []
     if missing:
         parts.append("Missing info:\n" + "\n".join(f"- {m}" for m in missing))

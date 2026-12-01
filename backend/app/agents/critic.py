@@ -8,7 +8,9 @@ START → [critique] → [human_approval] → [finalize] → END
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
-from pydantic import BaseModel, Field
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
 
 from app.agents.idea_context import build_idea_context
 from app.agents.state import CriticOutput, CriticState
@@ -17,13 +19,48 @@ from app.llm.prompts import CRITIC_SYSTEM, build_critic_prompt
 from app.llm.wrapper import call_llm_structured
 
 
+class SourceRef(BaseModel):
+    agent: Literal["owner", "evaluation", "market_analysis", "business_case"]
+    field: str = Field(..., min_length=1, description="Field name in that agent's output, e.g. 'recommendation' or 'feasibility.score'")
+
+
+class Contradiction(BaseModel):
+    issue: str = Field(..., min_length=1)
+    a: SourceRef
+    b: SourceRef
+
+    @model_validator(mode="after")
+    def _two_different_sources(self) -> "Contradiction":
+        if (self.a.agent, self.a.field) == (self.b.agent, self.b.field):
+            raise ValueError("a contradiction needs two different sources")
+        return self
+
+
 class CriticResult(BaseModel):
     overall_risk:           str       = Field(..., pattern="^(low|medium|high)$")
     weaknesses:             list[str] = Field(..., description="3-6 concrete weaknesses")
-    contradictions:         list[str] = Field(default_factory=list)
+    contradictions:         list[Contradiction] = Field(default_factory=list)
     missing_info:           list[str] = Field(..., description="2-5 missing items")
     confidence_in_pipeline: int       = Field(..., ge=1, le=10)
     recommendation:         str       = Field(..., pattern="^(advance|revise|kill)$")
+
+
+def _has_field(output: Any, dotted: str) -> bool:
+    for part in dotted.split("."):
+        if not isinstance(output, dict) or part not in output:
+            return False
+        output = output[part]
+    return True
+
+
+def grounded_contradictions(contradictions: list[dict], outputs: dict[str, Any]) -> list[dict]:
+    """Keep only contradictions whose two sources exist in the agents' real outputs
+    (the 'owner' side must have owner answers). Drops invented references."""
+    def ok(ref: dict) -> bool:
+        if ref["agent"] == "owner":
+            return bool(outputs.get("owner"))
+        return _has_field(outputs.get(ref["agent"]), ref["field"])
+    return [c for c in contradictions if ok(c["a"]) and ok(c["b"])]
 
 
 async def critique_node(state: CriticState) -> dict:
@@ -71,10 +108,17 @@ async def critique_node(state: CriticState) -> dict:
     )
 
     data = result.model_dump()
+    contradictions = grounded_contradictions(
+        data["contradictions"],
+        {"owner": state.get("owner_answers"), "evaluation": evaluation,
+         "market_analysis": market, "business_case": business},
+    )
+    if len(contradictions) < len(data["contradictions"]):
+        print(f"⚠️  Critic: dropped {len(data['contradictions']) - len(contradictions)} contradiction(s) citing fields that don't exist")
     critique: CriticOutput = {
         "overall_risk":           data["overall_risk"],
         "weaknesses":             data["weaknesses"],
-        "contradictions":         data["contradictions"],
+        "contradictions":         contradictions,
         "missing_info":           data["missing_info"],
         "confidence_in_pipeline": data["confidence_in_pipeline"],
         "recommendation":         data["recommendation"],
