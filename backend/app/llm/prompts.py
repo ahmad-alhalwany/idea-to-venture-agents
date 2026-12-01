@@ -389,7 +389,11 @@ def build_critic_prompt(
 Provide:
 1. overall_risk: 'low', 'medium', or 'high'
 2. weaknesses (3-6 concrete critiques)
-3. contradictions between agents (0-5; empty list if none)
+3. contradictions between agents (0-5; empty list if none). Each one is an object:
+   {{"issue": "...", "a": {{"agent": "...", "field": "..."}}, "b": {{"agent": "...", "field": "..."}}}}
+   agent is one of owner | evaluation | market_analysis | business_case; field is the exact key
+   in that agent's output shown above (dotted for nested, e.g. "feasibility.score"; use "answers"
+   for owner). Only cite fields that exist above: invented references are discarded.
 4. missing_info (2-5 critical unknowns)
 5. confidence_in_pipeline (1-10)
 6. recommendation: 'advance', 'revise', or 'kill'"""

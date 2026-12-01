@@ -158,3 +158,30 @@ def validate_price_against_owner(
             f"!= owner-stated €{owner_stated_price_eur:g}/mo"
         )
     return None
+
+
+def _owner_said(amount: float, owner_amounts: Sequence[float]) -> bool:
+    return any(abs(amount - a) <= max(0.01, 0.01 * a) for a in owner_amounts)
+
+
+def verify_owner_sources(
+    *,
+    price_per_month: float,
+    price_source: str,
+    cost_items: Sequence[CostLine],
+    owner_amounts: Sequence[float],
+) -> tuple[str, list[CostLine], list[str]]:
+    """The LLM may only label a number source=owner if the owner actually wrote it
+    (within 1%); otherwise it is relabelled 'assumption'. Returns the corrected
+    price_source, cost lines, and a human-readable list of what was downgraded."""
+    downgrades: list[str] = []
+    if price_source == "owner" and not _owner_said(price_per_month, owner_amounts):
+        price_source = "assumption"
+        downgrades.append(f"price {_fmt_eur(price_per_month)}/mo: not stated by owner → assumption")
+    checked: list[CostLine] = []
+    for c in cost_items:
+        if c.source == "owner" and not _owner_said(c.amount_eur, owner_amounts):
+            downgrades.append(f"cost {c.name} {_fmt_eur(c.amount_eur)}: not stated by owner → assumption")
+            c = CostLine(name=c.name, amount_eur=c.amount_eur, source="assumption", cost_type=c.cost_type)
+        checked.append(c)
+    return price_source, checked, downgrades

@@ -237,6 +237,7 @@ class BusinessCaseOutput(TypedDict):
     finance:               dict
     price_conflict:        Optional[str]
     owner_stated_price_eur: Optional[float]
+    source_downgrades:     list[str]  # source=owner claims not found in owner answers
 
 
 class BusinessCaseState(TypedDict):
@@ -273,7 +274,7 @@ class CriticOutput(TypedDict):
     """
     overall_risk:            str          # "low" | "medium" | "high"
     weaknesses:              list[str]
-    contradictions:          list[str]
+    contradictions:          list[dict]   # {issue, a: {agent, field}, b: {agent, field}}
     missing_info:            list[str]
     confidence_in_pipeline:  int          # 1-10
     recommendation:          str          # "advance" | "revise" | "kill"

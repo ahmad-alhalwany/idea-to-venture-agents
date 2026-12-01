@@ -35,6 +35,13 @@ def _parse_number(raw: str) -> float:
     return float(raw.replace(",", "."))
 
 
+def extract_eur_amounts(text: str | None) -> list[float]:
+    """Every EUR amount written in the text (budgets, prices, costs), in order."""
+    if not text:
+        return []
+    return [_parse_number(m.group(1) or m.group(2)) for m in _AMOUNT.finditer(text)]
+
+
 def extract_owner_price_eur(owner_answers: str | None) -> float | None:
     """Pick the EUR amount the owner states as the monthly price, not budgets or costs."""
     if not owner_answers or not owner_answers.strip():

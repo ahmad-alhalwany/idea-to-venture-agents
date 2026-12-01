@@ -17,8 +17,9 @@ from app.agents.finance import (
     CostLine,
     compute_finance,
     validate_price_against_owner,
+    verify_owner_sources,
 )
-from app.agents.idea_context import build_idea_context, extract_owner_price_eur
+from app.agents.idea_context import build_idea_context, extract_eur_amounts, extract_owner_price_eur
 from app.agents.state import BusinessCaseOutput, BusinessCaseState
 from app.db.session import RLSContext
 from app.llm.langfuse_client import create_span, create_trace, log_generation
@@ -130,10 +131,9 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         owner_stated_price_eur=owner_price,
     )
 
-    finance = compute_finance(
+    price_source, cost_lines, source_downgrades = verify_owner_sources(
         price_per_month=result.price_per_month,
         price_source=result.price_source,
-        customers_by_month=result.customers_by_month,
         cost_items=[
             CostLine(
                 name=c.name,
@@ -143,6 +143,14 @@ async def build_case_node(state: BusinessCaseState) -> dict:
             )
             for c in result.cost_items
         ],
+        owner_amounts=extract_eur_amounts(owner_answers),
+    )
+
+    finance = compute_finance(
+        price_per_month=result.price_per_month,
+        price_source=price_source,
+        customers_by_month=result.customers_by_month,
+        cost_items=cost_lines,
     )
 
     business_case: BusinessCaseOutput = {
@@ -155,7 +163,7 @@ async def build_case_node(state: BusinessCaseState) -> dict:
         "viability_score": result.viability_score,
         "recommendation": result.recommendation,
         "price_per_month": result.price_per_month,
-        "price_source": result.price_source,
+        "price_source": price_source,
         "customers_by_month": list(result.customers_by_month),
         "cost_items": [
             {
@@ -164,8 +172,9 @@ async def build_case_node(state: BusinessCaseState) -> dict:
                 "source": c.source,
                 "cost_type": c.cost_type,
             }
-            for c in result.cost_items
+            for c in cost_lines
         ],
+        "source_downgrades": source_downgrades,
         "computed_by": "python",
         "finance": finance.as_dict(),
         "price_conflict": price_conflict,
