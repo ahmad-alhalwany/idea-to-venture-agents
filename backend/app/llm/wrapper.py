@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Type, TypeVar
@@ -412,6 +413,25 @@ async def _ainvoke_structured(
     return _parse_structured_payload(payload, output_schema)
 
 
+# Longer waits (e.g. daily quota) go to the next provider instead of blocking the request
+MAX_RATE_LIMIT_WAIT_SECS = 20.0
+
+
+def _rate_limit_wait_secs(exc: BaseException) -> float | None:
+    """Seconds a 429 asks us to wait (retry-after header, else 'try again in 3.42s'); None if not a 429."""
+    if getattr(exc, "status_code", None) != 429:
+        return None
+    headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+    try:
+        return float(headers.get("retry-after"))
+    except (TypeError, ValueError):
+        pass
+    m = re.search(r"try again in (\d+(?:\.\d+)?)(ms|s)\b", str(exc))
+    if not m:
+        return None
+    return float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)
+
+
 def _correction_hint(exc: BaseException, output_schema: Type[BaseModel]) -> str:
     fields = _schema_field_hint(output_schema)
     parts = [
@@ -530,6 +550,31 @@ async def call_llm_structured(
             print(f"⏱️  LLM [{provider_name}] timed out after {latency}ms (limit={timeout}s)")
             continue
         except Exception as exc:
+            wait = _rate_limit_wait_secs(exc)
+            if wait is not None and wait <= MAX_RATE_LIMIT_WAIT_SECS:
+                print(f"⏳ LLM [{provider_name}] 429 — waiting {wait:.1f}s then retrying once")
+                await asyncio.sleep(wait + 0.5)
+                try:
+                    result, tokens_in, tokens_out, finish_reason = await _ainvoke_structured(
+                        llm, provider_name, model_name, messages, output_schema, timeout
+                    )
+                    latency = int((time.monotonic() - t0) * 1000)
+                    cost_eur = estimate_cost_eur(model_name, tokens_in, tokens_out)
+                    print(f"✅ LLM [{provider_name}/{model_name}] ok after 429 wait {latency}ms")
+                    return result, LLMCallLog(
+                        provider=provider_name,
+                        model=model_name,
+                        latency_ms=latency,
+                        status="fallback_used" if is_fallback else "success",
+                        tokens_in=tokens_in,
+                        tokens_out=tokens_out,
+                        cost_eur=cost_eur,
+                        finish_reason=finish_reason,
+                    )
+                except asyncio.TimeoutError:
+                    exc = TimeoutError(f"timeout after {timeout}s (after 429 wait)")
+                except Exception as retry_exc:
+                    exc = retry_exc
             if is_structured_parse_error(exc) or isinstance(exc, StructuredOutputError):
                 _log_structured_failure(provider_name, exc)
                 hint = _correction_hint(exc, output_schema)
