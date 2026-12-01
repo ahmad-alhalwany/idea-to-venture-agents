@@ -45,11 +45,22 @@ class CriticResult(BaseModel):
     recommendation:         str       = Field(..., pattern="^(advance|revise|kill)$")
 
 
+def _has_key_anywhere(output: Any, key: str) -> bool:
+    if isinstance(output, dict):
+        return key in output or any(_has_key_anywhere(v, key) for v in output.values())
+    if isinstance(output, list):
+        return any(_has_key_anywhere(v, key) for v in output)
+    return False
+
+
 def _has_field(output: Any, dotted: str) -> bool:
+    """Exact dotted path, or the leaf key nested anywhere (LLM writes 'revenue_yr1_eur'
+    for 'finance.revenue_yr1_eur'). A key that exists nowhere is still rejected."""
+    node = output
     for part in dotted.split("."):
-        if not isinstance(output, dict) or part not in output:
-            return False
-        output = output[part]
+        if not isinstance(node, dict) or part not in node:
+            return _has_key_anywhere(output, dotted.split(".")[-1])
+        node = node[part]
     return True
 
 

@@ -10,7 +10,8 @@ OUTPUTS = {
     "owner": "Q: Success?\nA: 200 paying users within 12 months.",
     "evaluation": {"recommendation": "proceed", "feasibility": {"score": 9}},
     "market_analysis": {"recommendation": "monitor", "opportunity_score": 6},
-    "business_case": {"recommendation": "hold", "viability_score": 5},
+    "business_case": {"recommendation": "hold", "viability_score": 5,
+                      "finance": {"revenue_yr1_eur": 21413.0}},
 }
 
 
@@ -38,8 +39,10 @@ def test_grounding_drops_invented_fields():
     # QA run: critic claimed '200 users within 6 months' from a field that doesn't exist
     invented = _c("Success metrics claim 200 users within 6 months",
                   ("evaluation", "success_metrics"), ("business_case", "customers_by_month"))
-    kept = grounded_contradictions([real, nested, owner, invented], OUTPUTS)
-    assert kept == [real, nested, owner]
+    # real Groq output: leaf name of a nested finance field
+    leaf = _c("Revenue vs viability", ("business_case", "revenue_yr1_eur"), ("business_case", "viability_score"))
+    kept = grounded_contradictions([real, nested, owner, invented, leaf], OUTPUTS)
+    assert kept == [real, nested, owner, leaf]
     assert grounded_contradictions([owner], {**OUTPUTS, "owner": None}) == []
 
 
