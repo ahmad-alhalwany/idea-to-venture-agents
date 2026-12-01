@@ -12,40 +12,47 @@ import re
 from typing import Any
 
 
-# €49, 49€, 49 EUR, EUR 49, $49 — capture the number near a currency hint
-_PRICE_PATTERNS = (
-    re.compile(
-        r"(?:€|eur|euro)\s*([0-9]+(?:[.,][0-9]+)?)",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"([0-9]+(?:[.,][0-9]+)?)\s*(?:€|eur|euro)(?:\s*/\s*mo(?:nth)?)?",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"([0-9]+(?:[.,][0-9]+)?)\s*(?:per\s+month|/mo(?:nth)?)",
-        re.IGNORECASE,
-    ),
+# 60,000 / 1.200 (thousands) or 49 / 49,90 / 19.90 (decimals)
+_NUM = r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,2})?)(?!\d)"
+# €49, 49€, 49 EUR, EUR 49, 49 euros, 49 per month
+_AMOUNT = re.compile(
+    rf"(?:€|\beur\b|\beuros?\b)\s*{_NUM}"
+    rf"|{_NUM}\s*(?:€|\beur\b|\beuros?\b|(?=\s*(?:per\s+month|/\s*mo)))",
+    re.IGNORECASE,
 )
+_PRICE_AFTER = re.compile(
+    r"per\s+(?:user|seat|month|licen[cs]e)|/\s*(?:mo|month|user|seat)|monthly|a\s+month|pro\s+monat",
+    re.IGNORECASE,
+)
+_PRICE_BEFORE = re.compile(r"price|pricing|charge|fee|subscription|cost[s]?\s+(?:is|are)\s*$", re.IGNORECASE)
+_NOT_PRICE_BEFORE = re.compile(r"budget|invest|funding|capex|salar|revenue|raise|loan|grant", re.IGNORECASE)
+
+
+def _parse_number(raw: str) -> float:
+    # A separator followed by exactly 3 digits is a thousands separator, else decimal
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw):
+        return float(re.sub(r"[.,]", "", raw))
+    return float(raw.replace(",", "."))
 
 
 def extract_owner_price_eur(owner_answers: str | None) -> float | None:
-    """Parse the first plausible EUR monthly price from owner clarification text."""
+    """Pick the EUR amount the owner states as the monthly price, not budgets or costs."""
     if not owner_answers or not owner_answers.strip():
         return None
     text = owner_answers.strip()
-    for pat in _PRICE_PATTERNS:
-        m = pat.search(text)
-        if not m:
+    best: tuple[int, float] | None = None
+    for m in _AMOUNT.finditer(text):
+        val = _parse_number(m.group(1) or m.group(2))
+        if not 0 < val < 100_000:
             continue
-        raw = m.group(1).replace(",", ".")
-        try:
-            val = float(raw)
-        except ValueError:
-            continue
-        if 0 < val < 100_000:
-            return val
-    return None
+        before = text[max(0, m.start() - 40):m.start()]
+        after = text[m.end():m.end() + 30]
+        score = 2 * bool(_PRICE_AFTER.search(after)) + bool(_PRICE_BEFORE.search(before))
+        if _NOT_PRICE_BEFORE.search(before):
+            score -= 3
+        if score >= 0 and (best is None or score > best[0]):
+            best = (score, val)
+    return best[1] if best else None
 
 
 def build_idea_context(
