@@ -150,6 +150,14 @@ def _structured_method_kwargs(provider_name: str, model_name: str) -> dict[str, 
     return {}
 
 
+def _ollama_load_options(s) -> dict[str, Any]:
+    """Model-load options; warm-up must use the same ones or the first call reloads the model."""
+    opts: dict[str, Any] = {"num_ctx": s.ollama_num_ctx}
+    if s.ollama_num_gpu is not None:
+        opts["num_gpu"] = s.ollama_num_gpu
+    return opts
+
+
 def _get_providers(*, max_tokens: int | None = None) -> list[tuple[str, BaseChatModel, str]]:
     """Build live provider list from current settings (not import-time snapshot)."""
     s = get_settings()
@@ -208,9 +216,9 @@ def _get_providers(*, max_tokens: int | None = None) -> list[tuple[str, BaseChat
                 "base_url": s.ollama_base_url,
                 "model": ollama_model,
                 "temperature": 0,
+                "num_predict": max_tokens if max_tokens is not None else s.llm_max_tokens_ollama,
+                **_ollama_load_options(s),
             }
-            if max_tokens is not None:
-                kwargs["num_predict"] = max_tokens
             providers.append(
                 (
                     "ollama",
@@ -655,7 +663,10 @@ async def warmup_ollama() -> None:
         print("⚠️  Ollama warm-up skipped (langchain-ollama not installed)")
         return
 
-    llm = ChatOllama(base_url=s.ollama_base_url, model=model, temperature=0, num_predict=8)
+    llm = ChatOllama(
+        base_url=s.ollama_base_url, model=model, temperature=0, num_predict=8,
+        **_ollama_load_options(s),
+    )
     t0 = time.monotonic()
     try:
         await asyncio.wait_for(
