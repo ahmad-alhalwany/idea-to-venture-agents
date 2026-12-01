@@ -12,6 +12,8 @@ MODEL_PRICE_EUR_PER_1M: dict[str, dict[str, float]] = {
     "llama-3.3-70b-versatile": {"input": 0.59, "output": 0.79},
     "gemini-1.5-flash": {"input": 0.075, "output": 0.30},
     "gemini-2.0-flash": {"input": 0.10, "output": 0.40},
+    # Standard rate from 2027-01-01 (intro rate until 2026-12-31 is half: 0.75 / 3.75)
+    "gemini-3.8-flash": {"input": 1.50, "output": 7.50},
     "default": {"input": 0.10, "output": 0.40},
 }
 
