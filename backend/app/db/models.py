@@ -177,6 +177,21 @@ class StageRun(Base):
         return f"<StageRun {self.stage} #{self.run_number} [{self.status}]>"
 
 
+class IntakeOwnerAnswer(Base):
+    """One row per owner clarification round. Append-only (no UPDATE/DELETE grant),
+    so stage_run decides/re-runs can never wipe the owner's answers."""
+    __tablename__ = "intake_owner_answers"
+
+    id          = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    idea_id     = Column(UUID(as_uuid=True), ForeignKey("ideas.id", ondelete="CASCADE"), nullable=False)
+    round       = Column(SmallInteger, nullable=False)
+    answers     = Column(Text, nullable=False)
+    answered_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    created_at  = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (UniqueConstraint("idea_id", "round"),)
+
+
 # ── 4. Approval ──────────────────────────────────────────────
 class Approval(Base):
     """قرار الـ reviewer البشري على مرحلة معيّنة."""

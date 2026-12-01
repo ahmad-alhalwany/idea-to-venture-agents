@@ -32,7 +32,6 @@ from app.agents.clarifications import (
     MAX_CLARIFICATION_ROUNDS,
     can_owner_answer,
     format_owner_answers,
-    max_clarification_round,
     merge_owner_answers,
 )
 from app.agents.idea_context import extract_owner_price_eur
@@ -54,7 +53,8 @@ from app.core.deps import (
     get_user_from_token_string,
 )
 from app.db.models import (
-    Approval, ApprovalDecision, Idea, IdeaStage, LlmCall, StageRun, StageRunStatus, User,
+    Approval, ApprovalDecision, Idea, IdeaStage, IntakeOwnerAnswer, LlmCall, StageRun,
+    StageRunStatus, User,
 )
 from app.db.pipeline_ops import advance_stage, bind_thread
 from app.db.session import AsyncSessionLocal, MigrationsSessionLocal, get_db_session
@@ -496,37 +496,23 @@ def _thread_id_as_uuid(thread_id: str) -> uuid.UUID | None:
         return None
 
 
-async def _load_owner_context(db: AsyncSession, idea_id: uuid.UUID) -> tuple[str | None, float | None]:
-    """
-    Owner clarifications live on intake stage_runs.
-    Returns (owner_answers, owner_stated_price_eur) for every agent.
-    """
-    from sqlalchemy import desc
+async def _load_owner_answers(db: AsyncSession, idea_id: uuid.UUID) -> tuple[str | None, int]:
+    """(merged owner answers, clarification round) from the append-only intake_owner_answers table."""
+    rows = (await db.execute(
+        select(IntakeOwnerAnswer.round, IntakeOwnerAnswer.answers)
+        .where(IntakeOwnerAnswer.idea_id == idea_id)
+        .order_by(IntakeOwnerAnswer.round)
+    )).all()
+    merged: str | None = None
+    for row in rows:
+        merged = merge_owner_answers(merged, row.answers)
+    return (merged or None), (int(rows[-1].round) if rows else 0)
 
-    last_intake = (
-        await db.execute(
-            select(StageRun)
-            .where(
-                StageRun.idea_id == idea_id,
-                StageRun.stage == IdeaStage.INTAKE.value,
-            )
-            .order_by(desc(StageRun.started_at))
-        )
-    ).scalars().first()
-    if not last_intake or not last_intake.agent_output:
-        return None, None
-    out = last_intake.agent_output
-    answers = out.get("owner_answers")
-    answers_s = str(answers).strip() if answers and str(answers).strip() else None
-    price = out.get("owner_stated_price_eur")
-    if price is not None:
-        try:
-            price_f = float(price)
-        except (TypeError, ValueError):
-            price_f = extract_owner_price_eur(answers_s)
-    else:
-        price_f = extract_owner_price_eur(answers_s)
-    return answers_s, price_f
+
+async def _load_owner_context(db: AsyncSession, idea_id: uuid.UUID) -> tuple[str | None, float | None]:
+    """Returns (owner_answers, owner_stated_price_eur) for every agent."""
+    answers, _ = await _load_owner_answers(db, idea_id)
+    return answers, extract_owner_price_eur(answers)
 
 
 _NON_DISPLAY_STATUSES = frozenset(
@@ -796,7 +782,7 @@ async def submit_intake_clarifications(
 
         recommendation = intake_result.get("recommendation", "")
         still_incomplete = bool(intake_result.get("still_incomplete"))
-        current_round = int(agent_out.get("clarification_round") or 0)
+        _, current_round = await _load_owner_answers(db, idea_id)
 
         if not can_owner_answer(recommendation, current_round, still_incomplete):
             raise HTTPException(
@@ -815,15 +801,12 @@ async def submit_intake_clarifications(
             raise HTTPException(status_code=400, detail="At least one non-empty answer is required")
 
         new_round = current_round + 1
-        merged = merge_owner_answers(agent_out.get("owner_answers"), new_block)
-
-        agent_out["owner_answers"] = merged
-        parsed_price = extract_owner_price_eur(merged)
-        if parsed_price is not None:
-            agent_out["owner_stated_price_eur"] = parsed_price
-        agent_out["clarification_round"] = new_round
-        agent_out["intake_result"] = intake_result
-        stage_run.agent_output = agent_out
+        db.add(IntakeOwnerAnswer(
+            idea_id=idea_id,
+            round=new_round,
+            answers=new_block,
+            answered_by=current_user.id,
+        ))
         # أغلق الـ run القديم حتى لا يبقى awaiting؛ الـ UI يعيد تشغيل الـ stream
         stage_run.status = StageRunStatus.EDITED.value
 
@@ -900,19 +883,8 @@ async def intake_stream(
                     yield sse("error", message=f"Idea is in '{idea.current_stage}', expected 'intake'")
                     return
 
-                # ورّث owner_answers + round من آخر intake run (بعد POST clarifications)
-                prev_intake = (await db.execute(
-                    select(StageRun)
-                    .where(
-                        StageRun.idea_id == idea_id,
-                        StageRun.stage == IdeaStage.INTAKE.value,
-                    )
-                    .order_by(StageRun.started_at.desc())
-                    .limit(1)
-                )).scalar_one_or_none()
-                prev_out = dict(prev_intake.agent_output or {}) if prev_intake else {}
-                inherited_answers = prev_out.get("owner_answers")
-                inherited_round = int(prev_out.get("clarification_round") or 0)
+                # owner answers + round live in intake_owner_answers (append-only)
+                inherited_answers, inherited_round = await _load_owner_answers(db, idea_id)
 
                 prev_count = (await db.execute(
                     select(func.count()).select_from(StageRun).where(
@@ -996,12 +968,7 @@ async def intake_stream(
 
             intake_out = result.get("intake_result")
             if intake_out:
-                persist: dict = {
-                    "intake_result": intake_out,
-                    "clarification_round": inherited_round,
-                }
-                if has_owner_answers:
-                    persist["owner_answers"] = str(inherited_answers).strip()
+                persist: dict = {"intake_result": intake_out}
                 await _persist_agent_output(stage_run_id, persist)
 
             state_snapshot = await graph.aget_state(config)
@@ -2609,6 +2576,7 @@ async def get_idea_pipeline(
             .where(StageRun.idea_id == idea_id)
             .order_by(StageRun.started_at.desc())
         )).scalars().all()
+        _, clarification_round = await _load_owner_answers(db, idea_id)
 
     # آخر run لكل stage
     latest: dict[str, StageRun] = {}
@@ -2661,9 +2629,6 @@ async def get_idea_pipeline(
 
     intake_result = _pick(IdeaStage.INTAKE.value, "intake_result")
     # max عبر كل intake runs — آخر run الفاضي ما يرجع العدّاد لـ 0
-    clarification_round = max_clarification_round(
-        [sr.agent_output for sr in runs if sr.stage == IdeaStage.INTAKE.value]
-    )
     still_incomplete = bool(
         (intake_result or {}).get("still_incomplete")
         if isinstance(intake_result, dict)
