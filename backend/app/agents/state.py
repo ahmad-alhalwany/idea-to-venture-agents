@@ -237,6 +237,7 @@ class BusinessCaseOutput(TypedDict):
     finance:               dict
     price_conflict:        Optional[str]
     owner_stated_price_eur: Optional[float]
+    source_downgrades:     list[str]  # source=owner claims not found in owner answers
 
 
 class BusinessCaseState(TypedDict):
