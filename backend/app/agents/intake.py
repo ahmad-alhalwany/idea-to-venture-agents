@@ -10,7 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
-from app.agents.clarifications import apply_still_incomplete, should_escalate
+from app.agents.clarifications import apply_still_incomplete, drop_answered_questions, should_escalate
 from app.agents.idea_context import build_idea_context
 from app.agents.state import IntakeOutput, IntakeState
 from app.llm.langfuse_client import create_span, create_trace, log_generation
@@ -68,9 +68,12 @@ async def check_intake_node(state: IntakeState) -> dict:
     )
 
     data = result.model_dump()
+    questions = drop_answered_questions(data["clarifying_questions"], state.get("owner_answers"))
+    if len(questions) < len(data["clarifying_questions"]):
+        print(f"⚠️  Intake: dropped {len(data['clarifying_questions']) - len(questions)} question(s) the owner already answered")
     intake_result: IntakeOutput = {
         "is_complete":          data["is_complete"],
-        "clarifying_questions": data["clarifying_questions"],
+        "clarifying_questions": questions,
         "missing_aspects":      data["missing_aspects"],
         "readiness_notes":      data["readiness_notes"],
         "recommendation":       data["recommendation"],
@@ -79,7 +82,13 @@ async def check_intake_node(state: IntakeState) -> dict:
 
     # بعد جولتين أجوبة من الـ owner وما زالت ناقصة → escalate للـ reviewer
     round_n = int(state.get("clarification_round") or 0)
-    if should_escalate(intake_result["recommendation"], round_n):
+    # ... or every question was already answered: nothing left for the owner, so the reviewer decides
+    all_answered = (
+        intake_result["recommendation"] == "needs_clarification"
+        and not questions
+        and bool(data["clarifying_questions"])
+    )
+    if should_escalate(intake_result["recommendation"], round_n) or all_answered:
         intake_result = apply_still_incomplete(intake_result)  # type: ignore[assignment]
 
     if trace_ctx:
