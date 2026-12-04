@@ -228,7 +228,7 @@ class LlmCall(Base):
     id           = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     stage_run_id = Column(UUID(as_uuid=True), ForeignKey("stage_runs.id"), nullable=True)
 
-    provider      = Column(String(50),  nullable=False)   # 'groq', 'gemini', 'ollama'
+    provider      = Column(String(50),  nullable=False)   # a name from LLM_PROVIDERS
     model         = Column(String(100), nullable=False)   # 'llama-3.1-70b'
 
     tokens_in     = Column(Integer, nullable=False, default=0)
