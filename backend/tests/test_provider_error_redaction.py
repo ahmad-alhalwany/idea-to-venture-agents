@@ -27,6 +27,10 @@ OLLAMA_REPEAT = "prediction aborted, token repeat limit reached (status code: 50
         ("provider_error", GROQ_JSON, "returned invalid JSON"),
         ("provider_error", OLLAMA_REPEAT, "generation aborted (repetition)"),
         ("provider_error", OLLAMA_500, "HTTP 500 error"),
+        # Gemini (google.api_core) phrasing, from a real run
+        ("failed", "ResourceExhausted: 429 You exceeded your current quota", "rate limited"),
+        ("failed", "ServiceUnavailable: 503 This model is currently experiencing high demand.",
+         "provider temporarily unavailable"),
         ("provider_error", "something odd happened at 10.0.0.5", "error (details in server logs)"),
         ("timeout", "ollama: timeout after 180s", "timed out (180000ms)"),
     ],
