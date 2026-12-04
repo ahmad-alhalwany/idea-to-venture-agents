@@ -149,7 +149,9 @@ def _structured_method_kwargs(provider_name: str, model_name: str) -> dict[str, 
     `functions.SchemaName` which breaks PydanticToolsParser.
 
     Prefer json_schema when the installed langchain-groq supports it;
-    otherwise json_mode (no tool names). Ollama uses json_mode.
+    otherwise json_mode (no tool names). Ollama uses json_schema: its format=<schema>
+    constrains decoding, whereas json_mode only guarantees valid JSON (llama3.2
+    then renamed fields and used 'Evaluation' for the 'evaluation' literal).
     """
     if provider_name == "groq":
         import inspect
@@ -162,7 +164,7 @@ def _structured_method_kwargs(provider_name: str, model_name: str) -> dict[str, 
             return {"method": "json_schema", "strict": True}
         return {"method": "json_mode"}
     if provider_name == "ollama":
-        return {"method": "json_mode"}
+        return {"method": "json_schema"}
     return {}
 
 
