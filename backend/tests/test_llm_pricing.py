@@ -38,6 +38,15 @@ def test_estimate_cost_uses_model_table():
     assert cost == 0.10  # 1M input tokens at table rate
 
 
+def test_default_provider_models_are_priced():
+    """A default model missing from the table would silently cost at the 'default' rate."""
+    from app.core.config import Settings
+    from app.llm.pricing import MODEL_PRICE_EUR_PER_1M
+    for field in ("groq_model", "gemini_model"):
+        assert Settings.model_fields[field].default in MODEL_PRICE_EUR_PER_1M, field
+    assert estimate_cost_eur("gemini-3.8-flash", 1_000_000, 1_000_000) == 9.0
+
+
 def test_estimate_cost_default_model():
     cost = estimate_cost_eur("unknown-model-xyz", tokens_in=1_000_000, tokens_out=1_000_000)
     assert cost == 0.50  # default 0.10 in + 0.40 out

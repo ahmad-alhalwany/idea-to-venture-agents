@@ -205,7 +205,7 @@ def _get_providers(*, max_tokens: int | None = None) -> list[tuple[str, BaseChat
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
 
-            model = (s.gemini_model or "gemini-1.5-flash").strip()
+            model = (s.gemini_model or "gemini-3.8-flash").strip()
             kwargs: dict[str, Any] = {
                 "google_api_key": s.gemini_api_key,
                 "model": model,
