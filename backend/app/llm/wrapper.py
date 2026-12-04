@@ -109,6 +109,8 @@ def brief_provider_reason(
         return "generation aborted (repetition)"
     if "connect" in err or "unreachable" in err:
         return "unreachable"
+    if re.search(r"\b50[234]\b", err) or "overloaded" in err or "high demand" in err:
+        return "provider temporarily unavailable"
     code = re.search(r"(?:error code|status code)\D{0,3}(\d{3})", err)
     if code:
         return f"HTTP {code.group(1)} error"
@@ -212,6 +214,8 @@ def _get_providers(*, max_tokens: int | None = None) -> list[tuple[str, BaseChat
                 "google_api_key": s.gemini_api_key,
                 "model": model,
                 "temperature": 0,
+                # langchain's default 6 retries hide a 429/503 until our timeout; fail fast to the next provider
+                "max_retries": 0,
             }
             if max_tokens is not None:
                 kwargs["max_output_tokens"] = max_tokens

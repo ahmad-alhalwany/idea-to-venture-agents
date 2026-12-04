@@ -22,7 +22,9 @@ def test_defaults_cap_output_and_widen_context(monkeypatch):
     llm = _ollama(monkeypatch)
     assert llm.num_predict == 2048  # never unbounded
     assert llm.num_ctx == 8192
-    assert llm.num_gpu is None  # Ollama decides
+    # code default: Ollama decides (checked on the field; a local .env may set OLLAMA_NUM_GPU=0)
+    from app.core.config import Settings
+    assert Settings.model_fields["ollama_num_gpu"].default is None
 
 
 def test_num_gpu_zero_forces_cpu(monkeypatch):
