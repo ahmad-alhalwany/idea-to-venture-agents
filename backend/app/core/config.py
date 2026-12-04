@@ -42,16 +42,27 @@ class Settings(BaseSettings):
     # ── LLM Providers ──
     # llm_mode: "real" (default) | "mock" (explicit only — never silent fallback)
     llm_mode: str = "real"
+    # Fallback order; a provider without credentials is skipped automatically
+    llm_providers: str = "groq,openrouter,cloudflare,gemini,ollama"
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-20b"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
+    # OpenRouter free models: 50 req/day without credits (1,000 after a one-time $10), 20 RPM
+    openrouter_api_key: str = ""
+    openrouter_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    # Cloudflare Workers AI free plan: 10,000 neurons/day (~49 calls/day on this model)
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    cloudflare_model: str = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     ollama_base_url: str = "http://localhost:11434"
     # Empty = skip Ollama chat in the fallback chain
     ollama_chat_model: str = ""
     # Per-provider timeouts (Ollama needs longer cold-start / generation)
     llm_timeout_groq: int = 30
     llm_timeout_gemini: int = 45
+    llm_timeout_openrouter: int = 45
+    llm_timeout_cloudflare: int = 45
     llm_timeout_ollama: int = 180
     # Groq completions were truncating Market JSON mid-string
     llm_max_tokens_groq: int = 4096

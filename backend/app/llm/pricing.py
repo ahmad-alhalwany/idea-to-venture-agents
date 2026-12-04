@@ -14,6 +14,10 @@ MODEL_PRICE_EUR_PER_1M: dict[str, dict[str, float]] = {
     "gemini-2.0-flash": {"input": 0.10, "output": 0.40},
     # Standard rate from 2027-01-01 (intro rate until 2026-12-31 is half: 0.75 / 3.75)
     "gemini-3.8-flash": {"input": 1.50, "output": 7.50},
+    # OpenRouter ':free' variants have no paid list price
+    "nvidia/nemotron-3.5-super-vl:free": {"input": 0.0, "output": 0.0},
+    # Workers AI: 26,668 / 204,805 neurons per 1M tokens at $0.011 per 1,000 neurons (beyond the free 10k/day)
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast": {"input": 0.29, "output": 2.25},
     "default": {"input": 0.10, "output": 0.40},
 }
 

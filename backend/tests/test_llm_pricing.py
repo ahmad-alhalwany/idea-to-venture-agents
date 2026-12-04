@@ -42,7 +42,7 @@ def test_default_provider_models_are_priced():
     """A default model missing from the table would silently cost at the 'default' rate."""
     from app.core.config import Settings
     from app.llm.pricing import MODEL_PRICE_EUR_PER_1M
-    for field in ("groq_model", "gemini_model"):
+    for field in ("groq_model", "gemini_model", "openrouter_model", "cloudflare_model"):
         assert Settings.model_fields[field].default in MODEL_PRICE_EUR_PER_1M, field
     assert estimate_cost_eur("gemini-3.8-flash", 1_000_000, 1_000_000) == 9.0
 

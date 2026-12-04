@@ -28,6 +28,7 @@ psycopg-pool==3.3.3
 langchain-google-genai==3.2.0
 langchain-groq==1.2.1
 langchain-ollama==1.2.0
+langchain-openai==1.8.5  # OpenRouter + Cloudflare Workers AI (OpenAI-compatible)
 
 # Redis
 redis[asyncio]==5.2.1

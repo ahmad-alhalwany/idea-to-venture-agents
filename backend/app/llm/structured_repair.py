@@ -92,4 +92,11 @@ def is_structured_parse_error(exc: BaseException) -> bool:
     if name in ("ValidationError", "ValueError"):
         return True
     msg = str(exc).lower()
-    return "unknown tool" in msg or "validation" in msg or "functions." in msg
+    return (
+        "unknown tool" in msg
+        or "validation" in msg
+        or "functions." in msg
+        # Groq 400 when its own JSON check rejects a generation; random, so worth one retry
+        or "json_validate_failed" in msg
+        or "failed to validate json" in msg
+    )
