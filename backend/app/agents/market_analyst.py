@@ -31,6 +31,7 @@ from app.llm.prompts import (
 from app.agents.idea_context import build_idea_context
 from app.agents.market_citations import ensure_insights_grounded
 from app.llm.wrapper import call_llm_structured, configured_provider_chain
+from app.guardrail.client import filter_safe_snippets
 from app.tools.web_search import SearchHit, format_hits_for_prompt, search_web
 
 
@@ -178,6 +179,19 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
             hits.append(h)
         if len(hits) >= 8:
             break
+
+    # Indirect prompt-injection screen (eu-guardrail-slm / research protocol):
+    # drop poisoned web snippets before they enter the LLM context.
+    safe_pairs = await filter_safe_snippets(
+        [(h.url, h.snippet or "") for h in hits],
+        checkpoint="web_snippet",
+    )
+    safe_urls = {url for url, _ in safe_pairs}
+    if len(safe_urls) < len(hits):
+        dropped = len(hits) - len(safe_urls)
+        print(f"🛡️ Guardrail dropped {dropped} web snippet(s) (indirect injection)")
+        hits = [h for h in hits if h.url in safe_urls]
+
     # Local models (Ollama) choke on long research blocks — keep snippets short
     # IMPORTANT: sources list MUST match what the LLM saw (citation index alignment)
     compact = "ollama" in configured_provider_chain()

@@ -58,9 +58,30 @@ from app.db.models import (
 )
 from app.db.pipeline_ops import advance_stage, bind_thread
 from app.db.session import AsyncSessionLocal, MigrationsSessionLocal, get_db_session
+from app.guardrail.client import screen_text
 from app.llm.wrapper import LLMAllProvidersFailed, brief_provider_reason
 
 router = APIRouter(prefix="/ideas", tags=["runs"])
+
+
+async def _screen_reviewer_comment(
+    comment: str,
+    *,
+    idea_id: uuid.UUID,
+    stage_run_id: uuid.UUID | None = None,
+    db: AsyncSession,
+) -> None:
+    """Checkpoint: reviewer_comment (paper deployment case study)."""
+    text = (comment or "").strip()
+    if not text:
+        return
+    await screen_text(
+        text,
+        checkpoint="reviewer_comment",
+        idea_id=idea_id,
+        stage_run_id=stage_run_id,
+        db=db,
+    )
 
 
 # ── Schemas ───────────────────────────────────────────────────
@@ -669,6 +690,9 @@ async def decide_on_intake(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.INTAKE.value:
             raise HTTPException(
@@ -1097,6 +1121,9 @@ async def decide_on_evaluation(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if not idea.langgraph_thread_id:
             raise HTTPException(
@@ -1253,6 +1280,9 @@ async def decide_on_market(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.MARKET_ANALYSIS.value:
             raise HTTPException(
@@ -1411,6 +1441,9 @@ async def decide_on_business_case(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.BUSINESS_CASE.value:
             raise HTTPException(
@@ -1595,6 +1628,9 @@ async def decide_on_critic(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.CRITIC.value:
             raise HTTPException(

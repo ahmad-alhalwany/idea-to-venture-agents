@@ -95,15 +95,29 @@ class Settings(BaseSettings):
     demo_portfolio_url: str = "https://portfolio-xi-opal-35.vercel.app"
     demo_github_url: str = "https://github.com/ahmad-alhalwany/idea-to-venture-agents"
     demo_case_study_url: str = "https://portfolio-xi-opal-35.vercel.app"
+    demo_guardrail_repo_url: str = (
+        "https://github.com/ahmad-alhalwany/eu-guardrail-slm"
+    )
+    # Research PDF (portfolio or repo raw) — honest link for recruiters
+    demo_research_pdf_url: str = (
+        "https://github.com/ahmad-alhalwany/eu-guardrail-slm"
+        "/blob/main/docs/research_summary_prompt_injection_audit.pdf"
+    )
     cors_origins: str = "http://localhost:3000"
 
-    # ── Guardrail (eu-guardrail-slm) ─────────────────────────
-    guardrail_url: str = "http://127.0.0.1:8100"
-    guardrail_timeout_secs: float = 3.0
-    # Local default off until guardrail-mock (or real SLM) is running
+    # ── Guardrail (remote HF Space ONNX, or local mock) ──────
+    # Production (Hetzner): GUARDRAIL_URL=https://<space>.hf.space  (no local container)
+    guardrail_url: str = "http://127.0.0.1:7860"
+    guardrail_key: str = ""  # sent as X-Guardrail-Key; must match Space secret
+    guardrail_connect_timeout_secs: float = 5.0
+    guardrail_read_timeout_secs: float = 60.0  # Space cold start can be slow
+    # Deprecated alias — prefer connect/read; kept for older .env
+    guardrail_timeout_secs: float = 60.0
+    guardrail_retries: int = 1  # one retry after the first attempt
     guardrail_enabled: bool = False
-    # When true and service unreachable → block (fail-closed). Demo compose sets true.
     guardrail_fail_closed: bool = True
+    guardrail_model_variant: str = "v2_xlmr_base"
+    guardrail_tau_fpr5: float = 0.97196
 
     # ── Config: يقرأ من .env ────────────────────────────────
     model_config = SettingsConfigDict(

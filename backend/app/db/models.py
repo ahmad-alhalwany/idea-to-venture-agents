@@ -342,7 +342,7 @@ class GuardrailEvent(Base):
     idea_id        = Column(UUID(as_uuid=True), ForeignKey("ideas.id", ondelete="SET NULL"), nullable=True)
     stage_run_id   = Column(UUID(as_uuid=True), nullable=True)
     checkpoint     = Column(String(50), nullable=False)
-    decision       = Column(String(20), nullable=False)  # allow | redact | block
+    decision       = Column(String(20), nullable=False)  # allow | block
     categories     = Column(JSONB, nullable=False, default=list)
     score          = Column(Numeric(6, 4), nullable=True)
     latency_ms     = Column(Integer, nullable=False, default=0)
