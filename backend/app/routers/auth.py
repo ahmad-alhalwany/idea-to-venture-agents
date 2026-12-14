@@ -44,6 +44,7 @@ class UserResponse(BaseModel):
     email: str
     full_name: str
     role: str
+    is_guest: bool = False
 
     model_config = {"from_attributes": True}
 

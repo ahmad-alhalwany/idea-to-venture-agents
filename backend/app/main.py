@@ -20,7 +20,7 @@ from app.core.config import get_migrations_database_url, get_settings
 from app.db.migrate import run_migrations_to_head
 from app.db.session import engine
 from app.llm.langfuse_client import flush_langfuse, init_langfuse
-from app.routers import auth, ideas, runs
+from app.routers import auth, demo, ideas, runs
 
 settings = get_settings()
 
@@ -159,9 +159,24 @@ async def lifespan(app: FastAPI):
 
             await warmup_ollama()
 
+        # Background: purge expired demo guests every 6 hours
+        async def _guest_cleanup_loop() -> None:
+            from app.demo.cleanup import purge_expired_guests
+
+            while True:
+                try:
+                    await purge_expired_guests()
+                except Exception as exc:
+                    print(f"⚠️  guest cleanup: {exc}")
+                await asyncio.sleep(6 * 3600)
+
+        cleanup_task = asyncio.create_task(_guest_cleanup_loop())
+        app.state.guest_cleanup_task = cleanup_task
+
         try:
             yield  # ← السيرفر يعمل هنا
         finally:
+            cleanup_task.cancel()
             client = getattr(app.state, "redis", None)
             if client is not None:
                 await client.aclose()
@@ -188,10 +203,15 @@ app = FastAPI(
 app.include_router(auth.router)
 app.include_router(ideas.router)
 app.include_router(runs.router)
+app.include_router(demo.router)
+
+_cors = [o.strip() for o in (settings.cors_origins or "").split(",") if o.strip()]
+if not _cors:
+    _cors = ["http://localhost:3000"]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],  # Next.js dev server
+    allow_origins=_cors,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -253,4 +273,11 @@ async def public_config():
         "llm_mode": llm_mode(),
         "environment": settings.environment,
         "providers": configured_provider_chain() if llm_mode() == "real" else ["mock"],
+        "demo_runs_enabled": settings.demo_runs_enabled,
+        "turnstile_site_key": settings.demo_turnstile_site_key,
+        "max_idea_chars": settings.demo_max_idea_chars,
+        "video_url": settings.demo_video_url,
+        "portfolio_url": settings.demo_portfolio_url,
+        "github_url": settings.demo_github_url,
+        "case_study_url": settings.demo_case_study_url,
     }

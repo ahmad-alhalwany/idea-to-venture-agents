@@ -385,6 +385,13 @@ async def _persist_agent_output(stage_run_id: uuid.UUID, agent_out: dict) -> Non
             existing = dict(sr.agent_output or {})
             existing.update(agent_out)
             sr.agent_output = existing
+            market = agent_out.get("market_analysis")
+            if isinstance(market, dict):
+                from app.agents.evidence import persist_market_evidence
+
+                await persist_market_evidence(
+                    session, idea_id=sr.idea_id, market_analysis=market
+                )
             await session.commit()
         except Exception as e:
             await session.rollback()

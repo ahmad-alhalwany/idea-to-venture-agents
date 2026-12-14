@@ -80,6 +80,31 @@ class Settings(BaseSettings):
     langfuse_secret_key: str = ""
     langfuse_host: str = "http://localhost:3100"
 
+    # ── Public demo ─────────────────────────────────────────
+    demo_runs_enabled: bool = True
+    demo_guest_runs_per_day: int = 2
+    demo_global_runs_per_day: int = 40
+    demo_max_idea_chars: int = 4000
+    demo_guest_ttl_days: int = 7
+    demo_turnstile_secret_key: str = ""
+    demo_turnstile_site_key: str = ""
+    # Empty secret in development → Turnstile check skipped
+    demo_video_url: str = (
+        "https://portfolio-xi-opal-35.vercel.app/videos/idea-to-venture-demo.mp4"
+    )
+    demo_portfolio_url: str = "https://portfolio-xi-opal-35.vercel.app"
+    demo_github_url: str = "https://github.com/ahmad-alhalwany/idea-to-venture-agents"
+    demo_case_study_url: str = "https://portfolio-xi-opal-35.vercel.app"
+    cors_origins: str = "http://localhost:3000"
+
+    # ── Guardrail (eu-guardrail-slm) ─────────────────────────
+    guardrail_url: str = "http://127.0.0.1:8100"
+    guardrail_timeout_secs: float = 3.0
+    # Local default off until guardrail-mock (or real SLM) is running
+    guardrail_enabled: bool = False
+    # When true and service unreachable → block (fail-closed). Demo compose sets true.
+    guardrail_fail_closed: bool = True
+
     # ── Config: يقرأ من .env ────────────────────────────────
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

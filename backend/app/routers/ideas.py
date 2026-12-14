@@ -6,19 +6,22 @@ CRUD endpoints للأفكار.
 الـ RLS في PostgreSQL تضمن:
 - الـ owner يرى أفكاره فقط
 - الـ reviewer / admin يرى كل الأفكار
+- أي authenticated يرى is_example=true
 بدون أي if/else في الكود هنا!
 """
 
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import CurrentUser, get_rls_context
 from app.db.models import Idea, IdeaStage
 from app.db.session import RLSContext, get_db_session
+from app.demo.limits import consume_run_quota, enforce_idea_length, verify_turnstile
+from app.guardrail.client import screen_text
 from app.schemas.idea import IdeaCreate, IdeaListResponse, IdeaResponse
 
 router = APIRouter(prefix="/ideas", tags=["ideas"])
@@ -43,19 +46,35 @@ async def get_rls_db(
 async def create_idea(
     body: IdeaCreate,
     current_user: CurrentUser,
+    request: Request,
 ) -> IdeaResponse:
     """
     أي مستخدم يمكنه تقديم فكرة.
     الـ owner_id يُضبط تلقائياً من الـ JWT — المستخدم لا يختاره.
+    Guests: Turnstile + Redis caps + guardrail on input.
     """
+    enforce_idea_length(body.title, body.description)
+
+    if getattr(current_user, "is_guest", False):
+        await verify_turnstile(request, body.turnstile_token)
+        await consume_run_quota(request, current_user.id)
+
     rls_ctx = get_rls_context(current_user)
 
     async with get_db_session(rls_ctx) as db:
+        await screen_text(
+            f"{body.title}\n\n{body.description}",
+            checkpoint="user_input",
+            idea_id=None,
+            db=db,
+        )
+
         idea = Idea(
             owner_id=current_user.id,
             title=body.title,
             description=body.description,
             current_stage=IdeaStage.INTAKE.value,
+            is_example=False,
         )
         db.add(idea)
         await db.flush()   # يحصل على الـ id قبل commit

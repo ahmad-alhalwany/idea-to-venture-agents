@@ -43,6 +43,7 @@ export interface User {
   email: string;
   full_name: string;
   role: "owner" | "reviewer" | "admin";
+  is_guest?: boolean;
 }
 
 export interface Idea {
@@ -51,8 +52,79 @@ export interface Idea {
   title: string;
   description: string;
   current_stage: string;
+  is_example?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface DemoStatus {
+  demo_runs_enabled: boolean;
+  runs_available: boolean;
+  examples_only: boolean;
+  message: string;
+  turnstile_site_key: string;
+  max_idea_chars: number;
+  guest_runs_per_day: number;
+  video_url: string;
+  portfolio_url: string;
+  github_url: string;
+  case_study_url: string;
+}
+
+export interface UnderTheHoodResponse {
+  idea_id: string;
+  llm_calls: {
+    id: string;
+    stage: string | null;
+    provider: string;
+    model: string;
+    tokens_in: number;
+    tokens_out: number;
+    latency_ms: number;
+    status: string;
+    finish_reason: string | null;
+    error_message: string | null;
+    called_at: string;
+    is_fallback: boolean;
+  }[];
+  guardrail_events: {
+    id: string;
+    checkpoint: string;
+    decision: string;
+    categories: unknown[];
+    score: number | null;
+    latency_ms: number;
+    false_positive: boolean;
+    created_at: string;
+  }[];
+}
+
+export interface AuditVerifyResponse {
+  ok: boolean;
+  broken_at: number | null;
+  detail: string;
+}
+
+export interface EvidenceResponse {
+  idea_id: string;
+  sourced_facts: {
+    id: string;
+    stage: string;
+    claim: string;
+    source_url: string | null;
+    retrieved_at: string;
+    confidence: number;
+    kind: string;
+  }[];
+  model_estimates: {
+    id: string;
+    stage: string;
+    claim: string;
+    source_url: string | null;
+    retrieved_at: string;
+    confidence: number;
+    kind: string;
+  }[];
 }
 
 export interface IdeaListResponse {
@@ -203,6 +275,37 @@ export async function login(email: string, password: string): Promise<string> {
 
 export const getMe = (): Promise<User> => request<User>("/auth/me");
 
+export async function createGuestSession(): Promise<string> {
+  const res = await fetch(`${API_BASE}/demo/guest-session`, { method: "POST" });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? "Guest session failed");
+  }
+  const data = await res.json();
+  return data.access_token as string;
+}
+
+export const getDemoStatus = (): Promise<DemoStatus> =>
+  request<DemoStatus>("/demo/status");
+
+export const getUnderTheHood = (id: string): Promise<UnderTheHoodResponse> =>
+  request<UnderTheHoodResponse>(`/ideas/${id}/under-the-hood`);
+
+export const verifyAuditLog = (id: string): Promise<AuditVerifyResponse> =>
+  request<AuditVerifyResponse>(`/ideas/${id}/audit/verify`, { method: "POST" });
+
+export const getEvidence = (id: string): Promise<EvidenceResponse> =>
+  request<EvidenceResponse>(`/ideas/${id}/evidence`);
+
+export const reportGuardrailFalsePositive = (
+  ideaId: string,
+  eventId: string
+): Promise<void> =>
+  request<void>(`/ideas/${ideaId}/guardrail/false-positive`, {
+    method: "POST",
+    body: JSON.stringify({ event_id: eventId }),
+  });
+
 // ── Ideas ──────────────────────────────────────────────────────
 
 export const listIdeas = (skip = 0, limit = 20): Promise<IdeaListResponse> =>
@@ -211,7 +314,11 @@ export const listIdeas = (skip = 0, limit = 20): Promise<IdeaListResponse> =>
 export const getIdea = (id: string): Promise<Idea> =>
   request<Idea>(`/ideas/${id}`);
 
-export const createIdea = (body: { title: string; description: string }): Promise<Idea> =>
+export const createIdea = (body: {
+  title: string;
+  description: string;
+  turnstile_token?: string;
+}): Promise<Idea> =>
   request<Idea>("/ideas", { method: "POST", body: JSON.stringify(body) });
 
 export interface StageCostBreakdown {

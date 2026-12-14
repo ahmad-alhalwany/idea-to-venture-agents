@@ -6,7 +6,8 @@ import {
   submitIntakeDecision, submitIntakeClarifications, MAX_CLARIFICATION_ROUNDS,
   SEND_BACK_TARGETS,
   type EvaluationOutput, type MarketOutput, type BusinessCaseOutput, type CriticOutput, type RunResponse,
-  type IdeaCostResponse, type IntakeOutput, type ApprovalHistoryItem, type CriticDecision, type SendBackTarget
+  type IdeaCostResponse, type IntakeOutput, type ApprovalHistoryItem, type CriticDecision, type SendBackTarget,
+  getUnderTheHood, verifyAuditLog, getEvidence, reportGuardrailFalsePositive
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { STAGE_META } from "@/lib/utils";
@@ -1016,6 +1017,149 @@ function ApprovalHistoryPanel({ items }: { items: ApprovalHistoryItem[] }) {
 }
 
 
+function UnderTheHoodPanel({ ideaId }: { ideaId: string }) {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["under-the-hood", ideaId],
+    queryFn: () => getUnderTheHood(ideaId),
+  });
+  const verify = useMutation({
+    mutationFn: () => verifyAuditLog(ideaId),
+  });
+  const fp = useMutation({
+    mutationFn: (eventId: string) => reportGuardrailFalsePositive(ideaId, eventId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["under-the-hood", ideaId] }),
+  });
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
+      <div className="flex items-center gap-2">
+        <Cpu className="w-4 h-4 text-gray-500" />
+        <h2 className="text-sm font-semibold text-gray-900">Under the hood</h2>
+      </div>
+      {isLoading && <p className="text-xs text-gray-500">Loading timeline…</p>}
+      {data && (
+        <>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold mb-2">
+              Agent / LLM calls
+            </p>
+            <ul className="space-y-1.5 max-h-48 overflow-y-auto">
+              {data.llm_calls.length === 0 && (
+                <li className="text-xs text-gray-500">No LLM calls recorded (example snapshot or not started).</li>
+              )}
+              {data.llm_calls.map((c) => (
+                <li key={c.id} className="text-xs text-gray-700 font-mono border border-gray-50 rounded-lg px-2 py-1.5">
+                  <span className="text-gray-500">{c.stage ?? "—"}</span>
+                  {" · "}
+                  {c.provider}/{c.model}
+                  {" · "}
+                  {c.latency_ms}ms
+                  {" · "}
+                  in={c.tokens_in} out={c.tokens_out}
+                  {c.is_fallback ? " · fallback" : ""}
+                  {" · "}
+                  {c.status}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold mb-2">
+              Guardrail
+            </p>
+            <ul className="space-y-1.5 max-h-40 overflow-y-auto">
+              {data.guardrail_events.length === 0 && (
+                <li className="text-xs text-gray-500">No guardrail events yet.</li>
+              )}
+              {data.guardrail_events.map((g) => (
+                <li key={g.id} className="text-xs text-gray-700 flex flex-wrap items-center gap-2 border border-gray-50 rounded-lg px-2 py-1.5">
+                  <span className="font-medium">{g.checkpoint}</span>
+                  <span className={g.decision === "allow" ? "text-green-700" : "text-red-700"}>
+                    {g.decision}
+                  </span>
+                  <span className="text-gray-400">{g.latency_ms}ms</span>
+                  {!g.false_positive && g.decision !== "allow" && (
+                    <button
+                      type="button"
+                      onClick={() => fp.mutate(g.id)}
+                      className="text-[10px] text-amber-700 underline"
+                    >
+                      Report false positive
+                    </button>
+                  )}
+                  {g.false_positive && (
+                    <span className="text-[10px] text-amber-600">FP reported</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <button
+            type="button"
+            onClick={() => verify.mutate()}
+            className="w-full py-2 text-sm font-medium rounded-lg border border-gray-200 hover:bg-gray-50"
+          >
+            {verify.isPending ? "Verifying…" : "Verify audit log"}
+          </button>
+          {verify.data && (
+            <p className={`text-xs rounded-lg px-2.5 py-1.5 ${verify.data.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>
+              {verify.data.ok ? "OK — " : "Broken — "}
+              {verify.data.detail}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function EvidencePanel({ ideaId }: { ideaId: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["evidence", ideaId],
+    queryFn: () => getEvidence(ideaId),
+  });
+  if (isLoading) return null;
+  if (!data) return null;
+  if (data.sourced_facts.length === 0 && data.model_estimates.length === 0) return null;
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-3">
+      <h2 className="text-sm font-semibold text-gray-900">Evidence</h2>
+      {data.sourced_facts.length > 0 && (
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-emerald-700 font-semibold mb-1">
+            Sourced facts
+          </p>
+          <ul className="space-y-1">
+            {data.sourced_facts.map((f) => (
+              <li key={f.id} className="text-xs text-gray-700">
+                {f.claim}
+                {f.source_url && (
+                  <a href={f.source_url} target="_blank" rel="noreferrer" className="ml-1 text-indigo-600 underline">
+                    source
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {data.model_estimates.length > 0 && (
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-amber-700 font-semibold mb-1">
+            Model estimates
+          </p>
+          <ul className="space-y-1">
+            {data.model_estimates.map((f) => (
+              <li key={f.id} className="text-xs text-gray-600">{f.claim}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CostPanel({ costs }: { costs: IdeaCostResponse }) {
   if (costs.total_calls === 0) {
     return (
@@ -1369,8 +1513,13 @@ function CriticPanel({
 
 function IdeaDetailContent() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, loading: authLoading, ensureGuest } = useAuth();
   const qc = useQueryClient();
+
+  useEffect(() => {
+    if (authLoading || user) return;
+    ensureGuest().catch(() => undefined);
+  }, [authLoading, user, ensureGuest]);
 
   // SSE streams
   const intakeStream   = useIntakeStream();
@@ -1523,11 +1672,14 @@ function IdeaDetailContent() {
 
   const showStageFailure = !!failedError && !stageBusy;
 
-  // Separation of duties: reviewer/admin only, and never the idea owner
+  // SoD: reviewer/admin (not owner). Demo guest may decide on own non-example idea.
   const canDecide =
     !!user &&
-    (user.role === "reviewer" || user.role === "admin") &&
-    user.id !== idea.owner_id;
+    !idea.is_example &&
+    (
+      ((user.role === "reviewer" || user.role === "admin") && user.id !== idea.owner_id) ||
+      (!!user.is_guest && user.id === idea.owner_id)
+    );
 
   const retryCurrentStage = () => {
     qc.invalidateQueries({ queryKey: ["idea-pipeline", idea.id] });
@@ -1577,8 +1729,21 @@ function IdeaDetailContent() {
           )}
         </div>
 
+        {idea.is_example && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            Pre-computed example — read-only.{" "}
+            <Link href="/ideas/new" className="font-medium underline">
+              Run your own idea
+            </Link>{" "}
+            to use Approve / Send back / Override.
+          </div>
+        )}
+
         {/* ── LLM cost / ops (Priority #4) ────────────────────── */}
         {costs && <CostPanel costs={costs} />}
+
+        <UnderTheHoodPanel ideaId={idea.id} />
+        <EvidencePanel ideaId={idea.id} />
 
         {/* ── HITL approval trail (Priority #1) ───────────────── */}
         {approvalHistory && (

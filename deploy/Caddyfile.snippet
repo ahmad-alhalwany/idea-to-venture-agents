@@ -1,0 +1,20 @@
+# Paste into the host Caddyfile (alongside Cosonova). Replace the subdomain.
+#
+# demo.example.com {
+#     import idea_to_venture_demo
+# }
+
+(idea_to_venture_demo) {
+	# Static / Next
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+# If api/web are not on Caddy's Docker network, use host ports instead, e.g.:
+#   reverse_proxy 127.0.0.1:8000
+#   reverse_proxy 127.0.0.1:3000
