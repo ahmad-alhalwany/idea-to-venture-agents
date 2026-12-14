@@ -23,7 +23,7 @@ from app.db.models import (
     LlmCall,
     StageRun,
 )
-from app.db.session import get_db_session
+from app.db.session import MigrationsSessionLocal, get_db_session
 from app.demo.guest import create_guest_user
 from app.demo.limits import check_global_cap, demo_runs_allowed
 from app.guardrail.client import probe_guardrail_health
@@ -283,9 +283,11 @@ async def verify_audit(
         if idea is None:
             raise HTTPException(status_code=404, detail="Idea not found")
 
-        # RETURNS TABLE(record_id UUID, seq BIGINT, is_valid BOOLEAN)
+    # Migrator session: RLS would hide other ideas' rows and look like a broken chain.
+    # RETURNS TABLE(record_id UUID, seq BIGINT, is_valid BOOLEAN)
+    async with MigrationsSessionLocal() as session:
         rows = (
-            await db.execute(
+            await session.execute(
                 text("SELECT record_id, seq, is_valid FROM verify_audit_chain()")
             )
         ).all()
@@ -357,6 +359,7 @@ async def get_evidence(
 @router.post(
     "/ideas/{idea_id}/guardrail/false-positive",
     status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
 )
 async def report_false_positive(
     idea_id: uuid.UUID,

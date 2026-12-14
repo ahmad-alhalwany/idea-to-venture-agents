@@ -74,15 +74,8 @@ async def test_audit_verify_ok_for_owner():
     finally:
         async with MigrationsSessionLocal() as session:
             async with session.begin():
-                await session.execute(
-                    text("DELETE FROM audit_logs WHERE idea_id = :idea"),
-                    {"idea": idea_id},
-                )
+                # audit_logs is append-only and references this user, so leave both.
                 await session.execute(
                     text("DELETE FROM ideas WHERE id = :idea"),
                     {"idea": idea_id},
-                )
-                await session.execute(
-                    text("DELETE FROM users WHERE id = :uid"),
-                    {"uid": uid},
                 )
