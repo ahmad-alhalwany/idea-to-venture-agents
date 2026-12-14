@@ -1,0 +1,18 @@
+{
+  "id2label": {
+    "0": "SAFE",
+    "1": "UNSAFE"
+  },
+  "label2id": {
+    "SAFE": 0,
+    "UNSAFE": 1
+  },
+  "score_index": 1,
+  "tau_fpr5_int8": 0.97196,
+  "temperature": 1.0,
+  "max_length": 256,
+  "stride": 128,
+  "chunk_aggregation": "max",
+  "onnx_file": "model_int8.onnx",
+  "notes": "Binary prompt-injection only. Source: eu-guardrail-slm onnx_audit_closure + HF label_map."
+}
