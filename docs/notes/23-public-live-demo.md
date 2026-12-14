@@ -28,7 +28,10 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest tests/test_demo_limits.py tests/test_guardrail_client.py tests/test_guest_isolation_rls.py tests/test_audit_verify_endpoint.py -q
 ```
 
+## Guardrail hosting
+- ONNX = **Hugging Face Docker Space** (see note **24**). CX23 never loads weights.
+- Compose: `docker-compose.demo.yml` (remote URL) + optional `docker-compose.demo.local-guardrail.yml` (mock).
+
 ## Skipped / deferred
-- Real `eu-guardrail-slm` model weights (mock HTTP service for contract)
 - Push / Hetzner deploy (requires your go-ahead)
 - Embedding Turnstile widget JS (API verifies when secret set; site key exposed via `/demo/status`)
