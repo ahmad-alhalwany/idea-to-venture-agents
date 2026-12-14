@@ -1,8 +1,12 @@
-# Idea-to-Venture — public demo stack for ~4GB Hetzner (alongside another app)
-# No Ollama, no Langfuse, no pgAdmin. Do not deploy without explicit approval.
+# Idea-to-Venture — Hetzner / production demo (~4GB, alongside another app)
+# ONNX guardrail runs on a separate Hugging Face Docker Space — NOT here.
 #
-# Usage (local smoke):
-#   docker compose -f docker-compose.demo.yml --env-file .env up -d --build
+# Required env (Hetzner):
+#   GUARDRAIL_URL=https://<your-space>.hf.space
+#   GUARDRAIL_KEY=<same as Space secret GUARDRAIL_KEY>
+#
+# Local mock (optional):
+#   docker compose -f docker-compose.demo.yml -f docker-compose.demo.local-guardrail.yml --env-file .env up -d --build
 
 services:
   postgres:
@@ -35,17 +39,6 @@ services:
       retries: 5
     networks: [demo_net]
 
-  guardrail:
-    build: ./deploy/guardrail-mock
-    restart: unless-stopped
-    mem_limit: 384m
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-    networks: [demo_net]
-
   api:
     build: ./backend
     restart: unless-stopped
@@ -54,12 +47,16 @@ services:
       DATABASE_URL: postgresql+asyncpg://${DEMO_DB_APP_USER:-app_user}:${DEMO_DB_APP_PASSWORD:-app_user_secret}@postgres:5432/${POSTGRES_DB:-idea_venture_db}
       DATABASE_URL_MIGRATIONS: postgresql+asyncpg://${DEMO_DB_MIGRATOR:-migrator}:${DEMO_DB_MIGRATOR_PASSWORD:-migrator_secret}@postgres:5432/${POSTGRES_DB:-idea_venture_db}
       REDIS_URL: redis://redis:6379
-      GUARDRAIL_URL: http://guardrail:8100
-      GUARDRAIL_ENABLED: "true"
-      GUARDRAIL_FAIL_CLOSED: "true"
+      # Production: set to https://<space>.hf.space — never point at a local ONNX on CX23
+      GUARDRAIL_URL: ${GUARDRAIL_URL:-}
+      GUARDRAIL_KEY: ${GUARDRAIL_KEY:-}
+      GUARDRAIL_ENABLED: ${GUARDRAIL_ENABLED:-true}
+      GUARDRAIL_FAIL_CLOSED: ${GUARDRAIL_FAIL_CLOSED:-true}
+      GUARDRAIL_CONNECT_TIMEOUT_SECS: ${GUARDRAIL_CONNECT_TIMEOUT_SECS:-5}
+      GUARDRAIL_READ_TIMEOUT_SECS: ${GUARDRAIL_READ_TIMEOUT_SECS:-60}
+      GUARDRAIL_RETRIES: ${GUARDRAIL_RETRIES:-1}
       DEMO_RUNS_ENABLED: ${DEMO_RUNS_ENABLED:-true}
       LLM_MODE: ${LLM_MODE:-real}
-      # No Ollama on the VPS
       OLLAMA_CHAT_MODEL: ""
       OLLAMA_BASE_URL: ""
       CORS_ORIGINS: ${CORS_ORIGINS:-https://demo.example.com,http://localhost:3000}
@@ -70,8 +67,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      guardrail:
-        condition: service_started
     mem_limit: 512m
     networks: [demo_net]
 

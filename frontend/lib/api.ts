@@ -69,6 +69,10 @@ export interface DemoStatus {
   portfolio_url: string;
   github_url: string;
   case_study_url: string;
+  guardrail_repo_url: string;
+  research_pdf_url: string;
+  guardrail_status: string;
+  guardrail_message: string;
 }
 
 export interface UnderTheHoodResponse {

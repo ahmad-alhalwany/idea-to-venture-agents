@@ -26,6 +26,7 @@ from app.db.models import (
 from app.db.session import get_db_session
 from app.demo.guest import create_guest_user
 from app.demo.limits import check_global_cap, demo_runs_allowed
+from app.guardrail.client import probe_guardrail_health
 
 router = APIRouter(tags=["demo"])
 
@@ -50,6 +51,11 @@ class DemoStatusResponse(BaseModel):
     portfolio_url: str
     github_url: str
     case_study_url: str
+    guardrail_repo_url: str
+    research_pdf_url: str
+    # ready | warming_up | disabled | misconfigured
+    guardrail_status: str
+    guardrail_message: str
 
 
 class LlmTimelineItem(BaseModel):
@@ -145,6 +151,20 @@ async def demo_status(request: Request) -> DemoStatusResponse:
             f"You can run up to {settings.demo_guest_runs_per_day} "
             "idea(s) per day. Do not enter personal or confidential data."
         )
+
+    g_status = await probe_guardrail_health()
+    if g_status == "warming_up":
+        g_msg = (
+            "Guardrail warming up (free Hugging Face Space may be asleep). "
+            "Try again in a minute — runs fail closed until it is ready."
+        )
+    elif g_status == "ready":
+        g_msg = "Guardrail ready (binary prompt-injection screen)."
+    elif g_status == "disabled":
+        g_msg = "Guardrail disabled."
+    else:
+        g_msg = "Guardrail URL/key not configured."
+
     return DemoStatusResponse(
         demo_runs_enabled=enabled,
         runs_available=enabled and global_ok,
@@ -157,6 +177,10 @@ async def demo_status(request: Request) -> DemoStatusResponse:
         portfolio_url=settings.demo_portfolio_url,
         github_url=settings.demo_github_url,
         case_study_url=settings.demo_case_study_url,
+        guardrail_repo_url=settings.demo_guardrail_repo_url,
+        research_pdf_url=settings.demo_research_pdf_url,
+        guardrail_status=g_status,
+        guardrail_message=g_msg,
     )
 
 

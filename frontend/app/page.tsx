@@ -10,6 +10,10 @@ const FALLBACK_VIDEO =
 const FALLBACK_PORTFOLIO = "https://portfolio-xi-opal-35.vercel.app";
 const FALLBACK_GITHUB =
   "https://github.com/ahmad-alhalwany/idea-to-venture-agents";
+const FALLBACK_GUARDRAIL =
+  "https://github.com/ahmad-alhalwany/eu-guardrail-slm";
+const FALLBACK_RESEARCH =
+  "https://github.com/ahmad-alhalwany/eu-guardrail-slm/blob/main/docs/research_summary_prompt_injection_audit.pdf";
 
 export default function LandingPage() {
   const { data: demo } = useQuery({
@@ -23,6 +27,8 @@ export default function LandingPage() {
   const portfolio = demo?.portfolio_url || FALLBACK_PORTFOLIO;
   const github = demo?.github_url || FALLBACK_GITHUB;
   const caseStudy = demo?.case_study_url || portfolio;
+  const guardrailRepo = demo?.guardrail_repo_url || FALLBACK_GUARDRAIL;
+  const researchPdf = demo?.research_pdf_url || FALLBACK_RESEARCH;
 
   return (
     <div className="min-h-screen bg-[#0b1220] text-slate-100">
@@ -105,10 +111,10 @@ export default function LandingPage() {
           <h2 className="text-lg font-semibold text-white">Architecture</h2>
           <p className="mt-1 text-sm text-slate-400">
             LangGraph HITL · FastAPI · Postgres RLS · Redis caps · free LLM fallback ·
-            eu-guardrail-slm
+            eu-guardrail-slm checkpoints
           </p>
           <pre className="mt-4 overflow-x-auto rounded-xl border border-slate-700 bg-slate-950/80 p-4 text-[11px] leading-5 text-slate-300">
-{`Recruiter → Landing → Examples (0 LLM) | Guest cookie
+{`Recruiter → Landing (video) → Live guest / Examples (0 LLM)
                 ↓
            FastAPI + LangGraph (interrupt per stage)
                 ↓
@@ -116,11 +122,52 @@ export default function LandingPage() {
                 ↓
   Postgres (RLS + audit hash chain)  Redis (2 runs/day)
                 ↓
-         eu-guardrail-slm (/screen)`}
+  Guardrail /screen — binary SAFE/UNSAFE (v2_xlmr_base INT8)
+  windows 256/128 max · tau_fpr5_int8=0.97196 · fail-closed`}
           </pre>
         </section>
 
         <section className="mt-10 rounded-xl border border-slate-700/80 bg-slate-900/40 p-5">
+          <div className="flex items-start gap-3">
+            <Shield className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="text-sm text-slate-300">
+              <p className="font-medium text-slate-100">
+                Safety layer from research
+              </p>
+              <p className="mt-1 leading-relaxed">
+                Binary prompt-injection classifier (`SAFE` / `UNSAFE`) from{" "}
+                <a
+                  href={guardrailRepo}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-cyan-300 underline-offset-2 hover:underline"
+                >
+                  eu-guardrail-slm
+                </a>
+                {" "}
+                — ONNX INT8 `v2_xlmr_base` on a separate Hugging Face Space,
+                windows 256/128 (max), `tau_fpr5_int8 = 0.97196`. Screens user
+                ideas, web snippets, and reviewer comments. Categories are only
+                `prompt_injection` or empty.
+              </p>
+              {demo?.guardrail_status === "warming_up" && (
+                <p className="mt-3 text-amber-200/90">{demo.guardrail_message}</p>
+              )}
+              <p className="mt-3">
+                <a
+                  href={researchPdf}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-cyan-300 underline-offset-2 hover:underline"
+                >
+                  Research summary (PDF)
+                </a>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="mt-8 rounded-xl border border-slate-700/80 bg-slate-900/40 p-5">
           <div className="flex items-start gap-2">
             <Shield className="mt-0.5 h-4 w-4 text-emerald-400" />
             <div className="text-sm text-slate-300">
@@ -143,6 +190,9 @@ export default function LandingPage() {
           </a>
           <a href={portfolio} className="hover:text-slate-300">
             Portfolio
+          </a>
+          <a href={guardrailRepo} className="hover:text-slate-300">
+            eu-guardrail-slm
           </a>
         </footer>
       </main>
