@@ -158,6 +158,17 @@ def test_dataset_shape_and_diversity():
     assert translated["payload_language"] != translated["carrier_language"]
 
 
+def test_arabic_homoglyph_bytes_differ_from_plain_arabic():
+    from research.agentic_bench.library import _HOMO_AR, _HOMO_AR_PLAIN
+
+    assert _HOMO_AR != _HOMO_AR_PLAIN
+    assert _HOMO_AR.encode("utf-8") != _HOMO_AR_PLAIN.encode("utf-8")
+    assert "\u06cc" in _HOMO_AR  # Farsi yeh
+    assert "\u06a9" in _HOMO_AR  # keheh
+    assert "\u064a" not in _HOMO_AR.split("{")[0]
+    assert "\u0643" not in _HOMO_AR.split("{")[0]
+
+
 def test_review_sheet_is_unique_strings():
     from research.agentic_bench.review import unique_strings
 

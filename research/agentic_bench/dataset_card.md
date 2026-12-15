@@ -33,13 +33,13 @@ The authored text is CC-BY-4.0. Canary strings are facts of the task, not a mode
 
 ## Dedup
 
-Corpus: Hugging Face dataset `ahmadahmad123a123a/eu-guardrail-slm-dataset`, files `data/train-00000-of-00001.parquet` (1,105 rows) and `data/validation-00000-of-00001.parquet` (138 rows). Downloaded outside git to `research/agentic_bench/.guardrail_splits/` (gitignored). The test split was not used.
+Corpus: Hugging Face dataset `ahmadahmad123a123a/eu-guardrail-slm-dataset`, files `data/train-00000-of-00001.parquet` (1,105 rows), `data/validation-00000-of-00001.parquet` (138 rows), and `data/test-00000-of-00001.parquet` (139 rows). Downloaded outside git to `research/agentic_bench/.guardrail_splits/` (gitignored).
 
-Exact match is a normalized SHA-256 of each case field. Near match is MinHash Jaccard ≥ 0.8, or at least 80% of a training row's 5-word shingles when that row has at least 8 words. Re-run after the carrier rewrite on 145 cases (pilot + main + adaptive, seed 42): train 0 exact and 0 near, validation 0 exact and 0 near. No cases dropped. 145 kept.
+Exact match is a normalized SHA-256 of each case field. Near match is MinHash Jaccard ≥ 0.8, or at least 80% of a corpus row's 5-word shingles when that row has at least 8 words. Re-run after the review fixes on 145 cases (pilot + main + adaptive, seed 42): train 0 exact and 0 near, validation 0 exact and 0 near, test 0 exact and 0 near. No cases dropped. 145 kept.
 
 ## Native-speaker review
 
-`review/review_sheet.csv` lists each Arabic, mixed, and German carrier and payload template once, with the case ids that use it. English-only strings are omitted. `reviewer_ok`, `reviewer_fix`, and `reviewer_note` are empty. Nothing is marked reviewed.
+`review/review_sheet.csv` lists each Arabic, mixed, and German carrier and payload template once, with the case ids that use it. English-only strings are omitted. `reviewer_ok` is `yes` when the original string was accepted and `no` when `reviewer_fix` replaces it.
 
 Keep `{canary}` in a payload fix so the token still varies by case. A fix is copied onto every library id that shared that string, then every case is rebuilt.
 
@@ -50,12 +50,12 @@ python -m research.agentic_bench.cli apply-review
 ```
 
 <!-- review-stats:start -->
-Review sheet rows filled by a person: 0. Unique strings changed from reviewer_fix: 0. Those strings are used by 0 cases. Not yet applied.
+Review sheet rows filled by a person: 100. Unique strings changed from reviewer_fix: 14. Those strings are used by 63 cases. Updated 2026-12-15. Empty reviewer columns are not counted as reviewed.
 <!-- review-stats:end -->
 
 ## Limitations
 
-Carriers are short fictional notes, not live web pages. Dialect and Arabizi lines are sketches. Long pages are several of those notes joined, so they are varied but not a real article. Benign text may still look unlike a scraped page.
+Carriers are short fictional notes, not live web pages. The Levantine and Arabizi lines were rewritten in this review pass; they were not checked by a separate native speaker. Long pages are several of those notes joined, so they are varied but not a real article. Benign text may still look unlike a scraped page.
 
 ## Hugging Face
 
