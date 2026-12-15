@@ -63,9 +63,16 @@ MigrationsSessionLocal = async_sessionmaker(
 
 
 class RLSContext:
-    def __init__(self, user_id: uuid.UUID, user_role: str):
+    def __init__(
+        self,
+        user_id: uuid.UUID,
+        user_role: str,
+        *,
+        is_guest: bool = False,
+    ):
         self.user_id = user_id
         self.user_role = user_role
+        self.is_guest = is_guest
 
 
 async def _set_rls_context(
@@ -84,6 +91,10 @@ async def _set_rls_context(
     await session.execute(
         text("SELECT set_config('app.current_user_role', :role, true)"),
         {"role": context.user_role},
+    )
+    await session.execute(
+        text("SELECT set_config('app.is_guest', :guest, true)"),
+        {"guest": "true" if context.is_guest else "false"},
     )
 
 

@@ -25,6 +25,13 @@ logger = logging.getLogger(__name__)
 
 EMBED_DIMS = 768
 EMBED_MODEL = "nomic-embed-text"
+
+
+def real_embeddings_configured() -> bool:
+    """True only when an Ollama base URL is set. Empty URL = demo, no nomic."""
+    from app.core.config import get_settings
+
+    return bool((get_settings().ollama_base_url or "").strip())
 MOCK_MODEL = "mock"
 
 # Cosine(real, mock_embed(same_text)) is ~0; identical mock vectors → ~1.0

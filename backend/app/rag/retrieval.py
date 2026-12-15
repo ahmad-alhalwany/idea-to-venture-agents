@@ -19,7 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.pipeline_ops import set_embedding
 from app.db.session import RLSContext, get_db_session
-from app.rag.embeddings import MOCK_MODEL, embed_with_meta, format_vector_literal
+from app.rag.embeddings import (
+    MOCK_MODEL,
+    embed_with_meta,
+    format_vector_literal,
+    real_embeddings_configured,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +53,9 @@ async def embed_and_store_idea(
     actor_id: uuid.UUID | None = None,
     actor_role: str = "owner",
 ) -> list[float]:
+    if not force_mock and not real_embeddings_configured():
+        logger.info("Similar-idea embeddings disabled (no OLLAMA_BASE_URL) — not storing a mock vector")
+        return []
     blob = f"{idea.title}\n\n{idea.description}"
     result = await embed_with_meta(
         blob, force_mock=force_mock, task="search_document"
@@ -210,6 +218,8 @@ async def retrieve_for_idea(
     idea_id: uuid.UUID | None = None,
     force_mock: bool = False,
 ) -> tuple[list[SimilarIdea], list[KbHit], list[float]]:
+    if not force_mock and not real_embeddings_configured():
+        return [], [], []
     result = await embed_with_meta(
         f"{title}\n\n{description}",
         force_mock=force_mock,

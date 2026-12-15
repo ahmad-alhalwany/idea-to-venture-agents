@@ -34,6 +34,8 @@ OFFLINE_LLM_ENV = {
     "GROQ_API_KEY": "", "GEMINI_API_KEY": "", "OPENROUTER_API_KEY": "",
     "CLOUDFLARE_ACCOUNT_ID": "", "CLOUDFLARE_API_TOKEN": "",
     "OLLAMA_CHAT_MODEL": "", "LANGFUSE_PUBLIC_KEY": "", "LANGFUSE_SECRET_KEY": "",
+    # Not a production secret. Keeps HMAC tests off the developer .env key.
+    "GUARDRAIL_HASH_KEY": "test-only-guardrail-hash-key",
 }
 _offline_env = pytest.MonkeyPatch()
 

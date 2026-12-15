@@ -1,0 +1,37 @@
+# Optional overlay: local mock guardrail for CI / laptop (NOT ONNX on CX23).
+#
+#   docker compose -f docker-compose.demo.yml -f docker-compose.demo.local-guardrail.yml \
+#     --env-file .env up -d --build
+#
+# Sets GUARDRAIL_URL to the in-compose mock (mode=mock, ~128MB).
+
+services:
+  guardrail:
+    build: ./deploy/guardrail
+    restart: unless-stopped
+    environment:
+      GUARDRAIL_MODE: mock
+      GUARDRAIL_MODEL_VARIANT: ${GUARDRAIL_MODEL_VARIANT:-v2_xlmr_base}
+      GUARDRAIL_TAU_FPR5: ${GUARDRAIL_TAU_FPR5:-0.97196}
+      GUARDRAIL_KEY: ${GUARDRAIL_KEY:-local-dev-key}
+      GUARDRAIL_MAX_INPUT_CHARS: ${GUARDRAIL_MAX_INPUT_CHARS:-8000}
+      PORT: "7860"
+    ports:
+      - "7860:7860"
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [demo_net]
+
+  api:
+    environment:
+      GUARDRAIL_URL: http://guardrail:7860
+      GUARDRAIL_KEY: ${GUARDRAIL_KEY:-local-dev-key}
+      GUARDRAIL_ENABLED: "true"
+      GUARDRAIL_FAIL_CLOSED: "true"
+    depends_on:
+      guardrail:
+        condition: service_started

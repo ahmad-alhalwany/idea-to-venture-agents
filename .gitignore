@@ -19,6 +19,7 @@ __pycache__/
 *$py.class
 *.pyo
 .venv/
+.venv-verify*
 venv/
 *.egg-info/
 dist/
@@ -30,6 +31,11 @@ build/
 htmlcov/
 *.egg
 *.log
+# local guardrail smoke logs (not source)
+deploy/guardrail/_srv_*.txt
+# model weights — Space downloads these; never commit
+*.onnx
+*.safetensors
 
 # Eval archives (local/CI artifacts) — keep folder via .gitkeep
 

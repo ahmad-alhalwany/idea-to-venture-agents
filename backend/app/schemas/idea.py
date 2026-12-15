@@ -19,6 +19,10 @@ class IdeaCreate(BaseModel):
                        description="عنوان الفكرة")
     description: str = Field(..., min_length=20,
                              description="وصف مفصّل للفكرة")
+    turnstile_token: Optional[str] = Field(
+        default=None,
+        description="Cloudflare Turnstile token (required when site key configured)",
+    )
 
 
 class IdeaResponse(BaseModel):
@@ -28,6 +32,7 @@ class IdeaResponse(BaseModel):
     title:         str
     description:   str
     current_stage: str
+    is_example:    bool = False
     created_at:    datetime
     updated_at:    Optional[datetime]
 

@@ -7,12 +7,18 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { getMe, login as apiLogin, type User } from "@/lib/api";
+import {
+  createGuestSession,
+  getMe,
+  login as apiLogin,
+  type User,
+} from "@/lib/api";
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  ensureGuest: () => Promise<User>;
   logout: () => void;
 }
 
@@ -40,13 +46,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(me);
   };
 
+  const ensureGuest = async () => {
+    const existing = localStorage.getItem("access_token");
+    if (existing && user?.is_guest) return user;
+    if (existing && user && !user.is_guest) return user;
+    const token = await createGuestSession();
+    localStorage.setItem("access_token", token);
+    const me = await getMe();
+    setUser(me);
+    return me;
+  };
+
   const logout = () => {
     localStorage.removeItem("access_token");
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, ensureGuest, logout }}>
       {children}
     </AuthContext.Provider>
   );

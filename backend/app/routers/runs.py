@@ -35,6 +35,7 @@ from app.agents.clarifications import (
     merge_owner_answers,
 )
 from app.agents.idea_context import extract_owner_price_eur
+from app.demo.audit_meta import sanitize_audit_meta
 from app.agents.override import (
     agent_recommendation_from_output,
     is_approve_override,
@@ -58,9 +59,30 @@ from app.db.models import (
 )
 from app.db.pipeline_ops import advance_stage, bind_thread
 from app.db.session import AsyncSessionLocal, MigrationsSessionLocal, get_db_session
+from app.guardrail.client import screen_text
 from app.llm.wrapper import LLMAllProvidersFailed, brief_provider_reason
 
 router = APIRouter(prefix="/ideas", tags=["runs"])
+
+
+async def _screen_reviewer_comment(
+    comment: str,
+    *,
+    idea_id: uuid.UUID,
+    stage_run_id: uuid.UUID | None = None,
+    db: AsyncSession,
+) -> None:
+    """Checkpoint: reviewer_comment (paper deployment case study)."""
+    text = (comment or "").strip()
+    if not text:
+        return
+    await screen_text(
+        text,
+        checkpoint="reviewer_comment",
+        idea_id=idea_id,
+        stage_run_id=stage_run_id,
+        db=db,
+    )
 
 
 # ── Schemas ───────────────────────────────────────────────────
@@ -385,6 +407,13 @@ async def _persist_agent_output(stage_run_id: uuid.UUID, agent_out: dict) -> Non
             existing = dict(sr.agent_output or {})
             existing.update(agent_out)
             sr.agent_output = existing
+            market = agent_out.get("market_analysis")
+            if isinstance(market, dict):
+                from app.agents.evidence import persist_market_evidence
+
+                await persist_market_evidence(
+                    session, idea_id=sr.idea_id, market_analysis=market
+                )
             await session.commit()
         except Exception as e:
             await session.rollback()
@@ -662,6 +691,9 @@ async def decide_on_intake(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.INTAKE.value:
             raise HTTPException(
@@ -860,10 +892,12 @@ async def submit_intake_clarifications(
                 "idea_id": str(idea_id),
                 "stage_run_id": str(stage_run.id),
                 "meta": json.dumps(
-                    {
-                        "clarification_round": new_round,
-                        "answer_count": len([a for a in body.answers if (a or "").strip()]),
-                    }
+                    sanitize_audit_meta(
+                        {
+                            "clarification_round": new_round,
+                            "answer_count": len([a for a in body.answers if (a or "").strip()]),
+                        }
+                    )
                 ),
             },
         )
@@ -1090,6 +1124,9 @@ async def decide_on_evaluation(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if not idea.langgraph_thread_id:
             raise HTTPException(
@@ -1246,6 +1283,9 @@ async def decide_on_market(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.MARKET_ANALYSIS.value:
             raise HTTPException(
@@ -1404,6 +1444,9 @@ async def decide_on_business_case(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.BUSINESS_CASE.value:
             raise HTTPException(
@@ -1588,6 +1631,9 @@ async def decide_on_critic(
             raise HTTPException(status_code=404, detail="Idea not found")
 
         assert_not_idea_owner(idea, current_user)
+        await _screen_reviewer_comment(
+            body.comment, idea_id=idea_id, db=db
+        )
 
         if idea.current_stage != IdeaStage.CRITIC.value:
             raise HTTPException(
@@ -1758,14 +1804,16 @@ async def decide_on_critic(
                     "idea_id": str(idea_id),
                     "stage_run_id": str(stage_run.id),
                     "meta": json.dumps(
-                        {
-                            "decision": body.decision.value,
-                            "from_stage": IdeaStage.CRITIC.value,
-                            "to_stage": to_stage,
-                            "send_back": body.decision == ApprovalDecision.SEND_BACK,
-                            "override": bool(override_payload),
-                            "stale_stages": stale_marked,
-                        }
+                        sanitize_audit_meta(
+                            {
+                                "decision": body.decision.value,
+                                "from_stage": IdeaStage.CRITIC.value,
+                                "to_stage": to_stage,
+                                "send_back": body.decision == ApprovalDecision.SEND_BACK,
+                                "override": bool(override_payload),
+                                "stale_stages": stale_marked,
+                            }
+                        )
                     ),
                 },
             )

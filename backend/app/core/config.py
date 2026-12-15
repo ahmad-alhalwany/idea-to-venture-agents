@@ -8,8 +8,10 @@ Pydantic Settings — قراءة كل الإعدادات من .env
   بدلاً من error غامض لاحقاً في الـ runtime
 """
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -79,6 +81,58 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
     langfuse_host: str = "http://localhost:3100"
+
+    # ── Public demo ─────────────────────────────────────────
+    demo_runs_enabled: bool = True
+    demo_guest_runs_per_day: int = 2
+    demo_global_runs_per_day: int = 40
+    demo_max_idea_chars: int = 4000
+    demo_guest_ttl_days: int = 7
+    demo_guest_sessions_per_hour: int = 5
+    demo_fp_reports_per_hour: int = 10
+    demo_turnstile_secret_key: str = ""
+    demo_turnstile_site_key: str = ""
+    # Empty secret in development → Turnstile check skipped
+    demo_video_url: str = (
+        "https://portfolio-xi-opal-35.vercel.app/videos/idea-to-venture-demo.mp4"
+    )
+    demo_portfolio_url: str = "https://portfolio-xi-opal-35.vercel.app"
+    demo_github_url: str = "https://github.com/ahmad-alhalwany/idea-to-venture-agents"
+    demo_case_study_url: str = "https://portfolio-xi-opal-35.vercel.app"
+    demo_guardrail_repo_url: str = (
+        "https://github.com/ahmad-alhalwany/eu-guardrail-slm"
+    )
+    # Research PDF (portfolio or repo raw) — honest link for recruiters
+    demo_research_pdf_url: str = (
+        "https://github.com/ahmad-alhalwany/eu-guardrail-slm"
+        "/blob/main/docs/research_summary_prompt_injection_audit.pdf"
+    )
+    cors_origins: str = "http://localhost:3000"
+
+    # ── Guardrail (remote HF Space ONNX, or local mock) ──────
+    # Production (Hetzner): GUARDRAIL_URL=https://<space>.hf.space  (no local container)
+    guardrail_url: str = "http://127.0.0.1:7860"
+    guardrail_key: str = ""  # sent as X-Guardrail-Key; must match Space secret
+    guardrail_connect_timeout_secs: float = 5.0
+    guardrail_read_timeout_secs: float = 60.0  # Space cold start can be slow
+    # Deprecated alias — prefer connect/read; kept for older .env
+    guardrail_timeout_secs: float = 60.0
+    guardrail_retries: int = 1  # one retry after the first attempt
+    guardrail_enabled: bool = False
+    guardrail_fail_closed: bool = True
+    guardrail_model_variant: str = "v2_xlmr_base"
+    guardrail_tau_fpr5: float = 0.97196
+    # HMAC-SHA256 key for guardrail text_hash. Required when ENVIRONMENT=production.
+    # openssl rand -hex 32
+    guardrail_hash_key: str = ""
+
+    @model_validator(mode="after")
+    def require_guardrail_hash_key(self) -> "Settings":
+        if self.environment.strip().lower() == "production" and not (
+            self.guardrail_hash_key or ""
+        ).strip():
+            raise ValueError("GUARDRAIL_HASH_KEY is required in production")
+        return self
 
     # ── Config: يقرأ من .env ────────────────────────────────
     model_config = SettingsConfigDict(

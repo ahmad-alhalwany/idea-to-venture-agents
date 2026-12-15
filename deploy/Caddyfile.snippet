@@ -1,0 +1,39 @@
+# Paste into the Caddy container that already fronts the other app.
+# Caddy must be attached to the external Docker network "edge"
+# (see the compose lines at the bottom). Do not publish host ports for this app.
+#
+# demo.example.com {
+#     import idea_to_venture_demo
+# }
+
+(idea_to_venture_demo) {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy itv-api:8000
+	}
+	handle {
+		reverse_proxy itv-web:3000
+	}
+}
+
+# Add to the OTHER app's docker-compose.prod.yml (the project that runs Caddy):
+#
+# services:
+#   caddy:
+#     networks:
+#       - <the network Caddy already uses>
+#       - edge
+#
+# networks:
+#   edge:
+#     external: true
+#     name: edge
+#
+# Create the network once on the server, before either compose up:
+#   docker network create edge

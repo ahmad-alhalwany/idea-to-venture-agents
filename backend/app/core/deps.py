@@ -70,6 +70,7 @@ def get_rls_context(current_user: User) -> RLSContext:
     return RLSContext(
         user_id=current_user.id,
         user_role=current_user.role,  # already a plain string from DB
+        is_guest=bool(getattr(current_user, "is_guest", False)),
     )
 
 
@@ -78,13 +79,18 @@ def get_rls_context(current_user: User) -> RLSContext:
 def require_reviewer_or_admin(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
-    """يرفض الـ request بـ 403 إذا لم يكن المستخدم reviewer أو admin."""
-    if current_user.role not in (UserRole.REVIEWER.value, UserRole.ADMIN.value):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Reviewer or admin role required",
-        )
-    return current_user
+    """
+    Reviewer/admin OR demo guest (SoD relaxed later per-idea).
+    Guests keep role=owner but is_guest=True.
+    """
+    if current_user.role in (UserRole.REVIEWER.value, UserRole.ADMIN.value):
+        return current_user
+    if getattr(current_user, "is_guest", False):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Reviewer or admin role required",
+    )
 
 
 def require_admin(
@@ -103,8 +109,19 @@ def assert_not_idea_owner(idea: Idea, user: User) -> None:
     """
     Separation of duties (SoD):
     حتى reviewer/admin لا يوافقون على فكرة يملكونها.
-    يُستدعى بعد تحميل الـ idea في كل *-decide endpoint.
+
+    Demo exception: guest may decide on their own non-example idea
+    so a recruiter can exercise Approve / Send back / Override alone.
     """
+    is_guest = bool(getattr(user, "is_guest", False))
+    is_example = bool(getattr(idea, "is_example", False))
+    if is_guest and idea.owner_id == user.id and not is_example:
+        return
+    if is_example:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Example ideas are read-only. Start your own idea to use approval gates.",
+        )
     if idea.owner_id == user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

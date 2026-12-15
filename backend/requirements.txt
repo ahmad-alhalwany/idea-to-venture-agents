@@ -47,3 +47,5 @@ langfuse>=2,<3   # self-hosted tracing — v2 API (trace/span/generation)
 python-dotenv==1.0.1
 python-multipart==0.0.20
 httpx==0.28.1
+# CPU language id for guardrail stats (bundled model, ~5MB). Not a GPU stack.
+py3langid==0.4.0

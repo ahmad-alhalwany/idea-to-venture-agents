@@ -70,3 +70,23 @@ async def test_retrieve_for_idea_applies_cutoff_only_for_real_models(monkeypatch
     monkeypatch.setattr(retrieval, "search_kb", fake_kb)
     await retrieval.retrieve_for_idea(rls_ctx=None, title="t", description="d")
     assert seen["min_similarity"] == expected
+
+
+@pytest.mark.asyncio
+async def test_retrieve_skips_mock_ranking_when_no_embedder(monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    called = {"similar": False}
+
+    async def fake_similar(**kw):
+        called["similar"] = True
+        return []
+
+    monkeypatch.setattr(retrieval, "find_similar_ideas", fake_similar)
+    similar, kb, vec = await retrieval.retrieve_for_idea(
+        rls_ctx=None, title="t", description="d"
+    )
+    assert similar == [] and kb == [] and vec == []
+    assert called["similar"] is False

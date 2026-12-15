@@ -333,6 +333,9 @@ Propose ASSUMPTIONS only (Python computes totals). Return JSON:
 # ── Critic Agent ──────────────────────────────────────────────
 
 CRITIC_SYSTEM = """You are a skeptical venture critic at a German enterprise company.
+Flag any market or competitor claim that lacks a source URL or [n] citation as
+missing evidence (list under missing_info or weaknesses).
+
 Your job is NOT to generate a new plan. Your job is to stress-test the pipeline outputs
 from Evaluation, Market Analysis, and Business Case.
 

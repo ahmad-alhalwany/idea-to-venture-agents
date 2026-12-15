@@ -16,6 +16,8 @@ Market Analysis Agent — LangGraph Graph
     - context يتراكم بين الـ agents
 """
 
+import uuid
+
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
@@ -31,7 +33,15 @@ from app.llm.prompts import (
 from app.agents.idea_context import build_idea_context
 from app.agents.market_citations import ensure_insights_grounded
 from app.llm.wrapper import call_llm_structured, configured_provider_chain
+from app.guardrail.client import filter_safe_snippets
 from app.tools.web_search import SearchHit, format_hits_for_prompt, search_web
+
+
+def is_low_evidence(screened: int, kept: int) -> bool:
+    """True when more than half of the screened snippets were dropped, including none left."""
+    if screened <= 0:
+        return False
+    return kept * 2 < screened
 
 
 # ── Pydantic Schema for Structured Output ────────────────────
@@ -178,6 +188,26 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
             hits.append(h)
         if len(hits) >= 8:
             break
+
+    # Indirect prompt-injection screen (eu-guardrail-slm / research protocol):
+    # drop poisoned web snippets before they enter the LLM context.
+    safe_pairs = await filter_safe_snippets(
+        [(h.url, h.snippet or "") for h in hits],
+        checkpoint="web_snippet",
+        idea_id=uuid.UUID(str(state["idea_id"])) if state.get("idea_id") else None,
+        stage_run_id=uuid.UUID(str(state["stage_run_id"])) if state.get("stage_run_id") else None,
+    )
+    safe_urls = {url for url, _ in safe_pairs}
+    screened = len(hits)
+    kept = len(safe_urls)
+    low_evidence = is_low_evidence(screened, kept)
+    if kept < screened:
+        dropped = screened - kept
+        print(f"🛡️ Guardrail dropped {dropped} web snippet(s) (indirect injection)")
+        hits = [h for h in hits if h.url in safe_urls]
+    if low_evidence:
+        print(f"⚠️  Market low evidence: kept {kept}/{screened} web snippet(s)")
+
     # Local models (Ollama) choke on long research blocks — keep snippets short
     # IMPORTANT: sources list MUST match what the LLM saw (citation index alignment)
     compact = "ollama" in configured_provider_chain()
@@ -249,6 +279,9 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
             {"title": h.title, "url": h.url, "snippet": h.snippet}
             for h in prompt_hits
         ],
+        "snippets_screened": screened,
+        "snippets_kept": kept,
+        "low_evidence": low_evidence,
     }
 
     # 7. Langfuse generation log (تحليل السوق — المكالمة الأساسية)

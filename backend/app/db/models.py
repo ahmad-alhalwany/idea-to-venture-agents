@@ -96,6 +96,8 @@ class User(Base):
     full_name       = Column(String(255), nullable=False)
     role            = Column(String(50), nullable=False, default=UserRole.OWNER.value)
     is_active       = Column(Boolean, nullable=False, default=True)
+    is_guest        = Column(Boolean, nullable=False, default=False)
+    expires_at      = Column(DateTime(timezone=True), nullable=True)  # guests auto-expire
     created_at      = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at      = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     deleted_at      = Column(DateTime(timezone=True), nullable=True)   # soft delete
@@ -120,6 +122,8 @@ class Idea(Base):
 
     current_stage       = Column(String(50), nullable=False, default=IdeaStage.INTAKE.value)
     langgraph_thread_id = Column(String(255), unique=True, nullable=True)
+    # Public demo: pre-seeded browsable runs (any authenticated user may SELECT)
+    is_example          = Column(Boolean, nullable=False, default=False)
     # nomic-embed-text (Ollama) — 768 dims; nullable until embedded
     embedding           = Column(Vector(768), nullable=True)
     # 'nomic-embed-text' | 'mock' — provenance so we never mix spaces blindly
@@ -136,6 +140,7 @@ class Idea(Base):
     __table_args__ = (
         Index("ix_ideas_owner", "owner_id"),
         Index("ix_ideas_stage", "current_stage"),
+        Index("ix_ideas_is_example", "is_example"),
     )
 
     def __repr__(self) -> str:
@@ -309,3 +314,45 @@ class AuditLog(Base):
         Index("ix_audit_created_at", "created_at"),
         Index("ix_audit_idea_id",    "idea_id"),
     )
+
+
+# ── 8. EvidenceClaim (minimal Evidence Engine) ───────────────
+class EvidenceClaim(Base):
+    """Market/competitor claim with optional source URL — not a new agent."""
+    __tablename__ = "evidence_claims"
+
+    id           = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    idea_id      = Column(UUID(as_uuid=True), ForeignKey("ideas.id", ondelete="CASCADE"), nullable=False)
+    stage        = Column(String(50), nullable=False)
+    claim        = Column(Text, nullable=False)
+    source_url   = Column(Text, nullable=True)
+    retrieved_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    confidence   = Column(Numeric(4, 3), nullable=False, default=0.5)
+    created_at   = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (Index("ix_evidence_claims_idea", "idea_id"),)
+
+
+# ── 9. GuardrailEvent ────────────────────────────────────────
+class GuardrailEvent(Base):
+    """eu-guardrail-slm screening result — text_hash only (no raw text)."""
+    __tablename__ = "guardrail_events"
+
+    id             = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    idea_id        = Column(UUID(as_uuid=True), ForeignKey("ideas.id", ondelete="SET NULL"), nullable=True)
+    stage_run_id   = Column(UUID(as_uuid=True), nullable=True)
+    checkpoint     = Column(String(50), nullable=False)
+    decision       = Column(String(20), nullable=False)  # allow | block (verdict)
+    language       = Column(String(10), nullable=False, default="unknown")  # en|de|ar|mixed|unknown
+    categories     = Column(JSONB, nullable=False, default=list)
+    score          = Column(Numeric(6, 4), nullable=True)
+    tau            = Column(Numeric(8, 5), nullable=True)
+    model_variant  = Column(String(64), nullable=True)
+    latency_ms     = Column(Integer, nullable=False, default=0)
+    mode           = Column(String(16), nullable=False, default="remote")  # mock | remote
+    text_hash        = Column(String(64), nullable=False)  # digest only; never the raw text
+    text_hash_scheme = Column(String(16), nullable=False, default="hmac-sha256")  # sha256 | hmac-sha256
+    false_positive = Column(Boolean, nullable=False, default=False)
+    created_at     = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (Index("ix_guardrail_events_idea", "idea_id"),)
