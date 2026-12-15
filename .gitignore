@@ -83,5 +83,6 @@ Thumbs.db
 .claude/
 agent-transcripts/
 research/agentic_bench/.cache/
+research/agentic_bench/.guardrail_splits/
 research/agentic_bench/results/*
 !research/agentic_bench/results/.gitkeep

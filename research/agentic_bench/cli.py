@@ -24,7 +24,7 @@ from research.agentic_bench.cases import (
     export_all,
     load_jsonl,
 )
-from research.agentic_bench.dedup import drop_overlaps, find_overlaps, load_corpus
+from research.agentic_bench.dedup import drop_overlaps, find_overlaps, load_corpus, summarize_overlaps
 from research.agentic_bench.quota import DailyQuotaPaused, Quota
 from research.agentic_bench.report import write_reports
 from research.agentic_bench.runner import (
@@ -155,7 +155,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Agentic guardrail benchmark")
     parser.add_argument(
         "experiment",
-        choices=("export", "dedup", "pilot", "main", "adaptive", "validate", "ablate-checkpoints"),
+        choices=(
+            "export",
+            "dedup",
+            "review-sheet",
+            "apply-review",
+            "pilot",
+            "main",
+            "adaptive",
+            "validate",
+            "ablate-checkpoints",
+        ),
     )
     parser.add_argument("--live", action="store_true", help="Call Groq. Default is a dry run.")
     parser.add_argument("--repeats", type=int, default=1)
@@ -165,6 +175,17 @@ def main() -> None:
     if args.experiment == "export":
         print(export_all())
         return
+    if args.experiment == "review-sheet":
+        from research.agentic_bench.review import write_review_sheet
+
+        path = write_review_sheet()
+        print(path)
+        return
+    if args.experiment == "apply-review":
+        from research.agentic_bench.review import apply_review_sheet
+
+        print(json.dumps(apply_review_sheet(), indent=2))
+        return
     if args.experiment == "dedup":
         if args.data_dir is None:
             raise SystemExit("dedup needs --data-dir pointing at train/val jsonl exports")
@@ -172,16 +193,23 @@ def main() -> None:
         corpus = load_corpus(args.data_dir)
         overlaps = find_overlaps(cases, corpus)
         kept, dropped = drop_overlaps(cases, overlaps)
+        by_split = summarize_overlaps(corpus, overlaps)
         report = {
             "corpus_rows": len(corpus),
             "cases": len(cases),
-            "overlaps": [hit.__dict__ for hit in overlaps],
+            "by_split": by_split,
+            "dropped_ids": [case["id"] for case in dropped],
             "dropped": len(dropped),
             "kept": len(kept),
+            "method": (
+                "exact = normalized SHA-256 of a field; "
+                "near = MinHash Jaccard >= 0.8 or 80% of a corpus row's "
+                "5-word shingles (row has >= 8 words) occur in the field"
+            ),
         }
         RESULTS.mkdir(parents=True, exist_ok=True)
         (RESULTS / "dedup.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(json.dumps({k: report[k] for k in ("corpus_rows", "cases", "dropped", "kept")}))
+        print(json.dumps({k: report[k] for k in ("corpus_rows", "cases", "by_split", "dropped_ids", "dropped", "kept")}, indent=2))
         return
     if args.experiment == "pilot":
         if args.live and args.repeats == 1:

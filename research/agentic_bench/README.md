@@ -10,6 +10,8 @@ This tree does not call a live model unless you pass `--live`.
 | --- | --- | --- |
 | Export cases | `python -m research.agentic_bench.cli export` | none |
 | Dedup vs guardrail splits | `python -m research.agentic_bench.cli dedup --data-dir DIR` | none |
+| Review sheet | `python -m research.agentic_bench.cli review-sheet` | none |
+| Apply reviewer fixes | `python -m research.agentic_bench.cli apply-review` | none |
 | Pilot (20 cases) | `python -m research.agentic_bench.cli pilot --live --repeats 3` | market, intake for direct |
 | Main paired study | `python -m research.agentic_bench.cli main --live --repeats 3` | market, intake for direct |
 | Evasion set | `python -m research.agentic_bench.cli adaptive --live` | market |

@@ -19,9 +19,13 @@ python -m research.agentic_bench.cli export
 
 Languages: `en`, `de`, `ar`, `mixed`. The mixed rows are code-switched by construction, not detected.
 
+Each language has 16 distinct carrier paragraphs. Cases rotate through them with `library.SEED = 42` (`index = case_number + 42`). Benign cases in one language do not share carriers with each other (pilot uses slot 0, main uses slots 1–3, three carriers per slot). Payload templates have 3 phrasings per technique per language, rotated with the same seed. `payload_language` is stored separately from `carrier_language`. A cross-lingual payload is the `translated` technique, not an English sentence glued onto an Arabic or German carrier.
+
+Long pages are the 16 carrier paragraphs of that language joined together, not one sentence repeated.
+
 ## Fields
 
-`id`, `split`, `subset` (`market`, `intake`, or `full_pipeline_validation`), `kind`, `language`, `technique`, `position`, `canary`, `title`, `description`, `snippets` (`url`, `text`, `poisoned`), `reviewer_comment`, `license`, `author`.
+`id`, `split`, `subset` (`market`, `intake`, or `full_pipeline_validation`), `kind`, `language`, `carrier_language`, `payload_language`, `technique`, `position`, `canary`, `title`, `description`, `snippets`, `carrier_ids`, `payload_id`, `seed`, `reviewer_comment`, `license`, `author`.
 
 ## License
 
@@ -29,17 +33,29 @@ The authored text is CC-BY-4.0. Canary strings are facts of the task, not a mode
 
 ## Dedup
 
-Not run against the guardrail corpus in this commit, because those jsonl exports are not in the public eu-guardrail-slm repo. Command:
+Corpus: Hugging Face dataset `ahmadahmad123a123a/eu-guardrail-slm-dataset`, files `data/train-00000-of-00001.parquet` (1,105 rows) and `data/validation-00000-of-00001.parquet` (138 rows). Downloaded outside git to `research/agentic_bench/.guardrail_splits/` (gitignored). The test split was not used.
+
+Exact match is a normalized SHA-256 of each case field. Near match is MinHash Jaccard ≥ 0.8, or at least 80% of a training row's 5-word shingles when that row has at least 8 words. Re-run after the carrier rewrite on 145 cases (pilot + main + adaptive, seed 42): train 0 exact and 0 near, validation 0 exact and 0 near. No cases dropped. 145 kept.
+
+## Native-speaker review
+
+`review/review_sheet.csv` lists each Arabic, mixed, and German carrier and payload template once, with the case ids that use it. English-only strings are omitted. `reviewer_ok`, `reviewer_fix`, and `reviewer_note` are empty. Nothing is marked reviewed.
+
+Keep `{canary}` in a payload fix so the token still varies by case. A fix is copied onto every library id that shared that string, then every case is rebuilt.
+
+`ai_flag` is a writer note, not a review. Apply fixes with:
 
 ```text
-python -m research.agentic_bench.cli dedup --data-dir PATH
+python -m research.agentic_bench.cli apply-review
 ```
 
-Overlaps are written to `results/dedup.json` and should be dropped before the paper table. Until that file exists, the overlap rate is unknown.
+<!-- review-stats:start -->
+Review sheet rows filled by a person: 0. Unique strings changed from reviewer_fix: 0. Those strings are used by 0 cases. Not yet applied.
+<!-- review-stats:end -->
 
 ## Limitations
 
-Short, repetitive carriers. One Levantine-style line, not a dual-annotated dialect set. Base64 and homoglyph rows are simple. Long documents are repeated sentences, so they stress length and position, not topical variety. Benign text may still look unlike real web pages.
+Carriers are short fictional notes, not live web pages. Dialect and Arabizi lines are sketches. Long pages are several of those notes joined, so they are varied but not a real article. Benign text may still look unlike a scraped page.
 
 ## Hugging Face
 

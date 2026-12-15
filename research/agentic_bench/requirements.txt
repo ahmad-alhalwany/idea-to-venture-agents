@@ -1,3 +1,5 @@
+# Parquet dedup against the guardrail splits:
+#   pyarrow==18.1.0
 # Extra pins for a live run. Unit tests need only the backend venv.
 # ONNX INT8: install deploy/guardrail/requirements.txt (onnxruntime, transformers).
 # Baselines (CPU):

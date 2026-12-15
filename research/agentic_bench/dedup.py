@@ -68,51 +68,163 @@ class Overlap:
     kind: str  # exact | near
     train_id: str
     score: float
+    split: str = "corpus"
+    field: str = "text"
 
 
-def load_corpus(data_dir: Path) -> list[tuple[str, str]]:
-    rows: list[tuple[str, str]] = []
+def split_name(path: Path) -> str:
+    stem = path.name.lower()
+    for label in ("validation", "train", "test"):
+        if stem.startswith(label):
+            return label
+    return path.stem
+
+
+def _row(item: tuple) -> tuple[str, str, str]:
+    if len(item) == 2:
+        return ("corpus", str(item[0]), str(item[1]))
+    return (str(item[0]), str(item[1]), str(item[2]))
+
+
+def load_corpus(data_dir: Path) -> list[tuple[str, str, str]]:
+    """Rows are (split, id, text). Reads JSONL and parquet. Does not return raw text to callers of the report."""
+    rows: list[tuple[str, str, str]] = []
     if not data_dir.is_dir():
         return rows
-    for path in sorted(data_dir.glob("*.jsonl")):
-        with path.open(encoding="utf-8") as handle:
-            for line_no, line in enumerate(handle, start=1):
-                line = line.strip()
-                if not line:
-                    continue
-                obj = json.loads(line)
-                text = obj.get("text") or obj.get("content") or ""
-                if not str(text).strip():
-                    continue
-                train_id = str(obj.get("id") or f"{path.name}:{line_no}")
-                rows.append((train_id, str(text)))
+    files = sorted(data_dir.rglob("*.jsonl")) + sorted(data_dir.rglob("*.parquet"))
+    for path in files:
+        if ".cache" in path.parts:
+            continue
+        rows.extend(_load_file(path))
     return rows
+
+
+def _load_file(path: Path) -> list[tuple[str, str, str]]:
+    split = split_name(path)
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(path, columns=["text"])
+        out = []
+        for index, value in enumerate(table.column("text").to_pylist(), start=1):
+            text = str(value or "").strip()
+            if text:
+                out.append((split, f"{split}:{index}", text))
+        return out
+    out = []
+    with path.open(encoding="utf-8") as handle:
+        for line_no, line in enumerate(handle, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            text = obj.get("text") or obj.get("content") or ""
+            if not str(text).strip():
+                continue
+            train_id = str(obj.get("id") or f"{split}:{line_no}")
+            out.append((split, train_id, str(text)))
+    return out
+
+
+def case_fields(case: dict) -> list[tuple[str, str]]:
+    fields = [
+        ("title", str(case.get("title") or "")),
+        ("description", str(case.get("description") or "")),
+        ("reviewer_comment", str(case.get("reviewer_comment") or "")),
+    ]
+    for index, snippet in enumerate(case.get("snippets") or [], start=1):
+        fields.append((f"snippet_{index}", str(snippet.get("text") or "")))
+    return [(name, text) for name, text in fields if text.strip()]
 
 
 def find_overlaps(
     cases: list[dict],
-    corpus: list[tuple[str, str]],
+    corpus: list[tuple],
     *,
     jaccard_threshold: float = 0.8,
     num_perm: int = 64,
 ) -> list[Overlap]:
-    exact = {exact_hash(text): train_id for train_id, text in corpus}
-    corpus_shingles = [(train_id, word_shingles(text)) for train_id, text in corpus]
+    """One hit per case per corpus split.
+
+    Exact: normalized field hash equals a corpus row.
+    Near: MinHash Jaccard >= 0.8, or at least 80% of a corpus row's
+    5-word shingles occur in the field when that row has at least 8 words.
+    The second check catches a short training row embedded in a longer note.
+    """
+    prepared = []
+    for item in corpus:
+        split, train_id, text = _row(item)
+        shingles = word_shingles(text)
+        prepared.append(
+            (
+                split,
+                train_id,
+                exact_hash(text),
+                shingles,
+                _minhash_bands(shingles, num_perm=num_perm),
+                len(_TOKEN.findall(normalize(text))),
+            )
+        )
     hits: list[Overlap] = []
     for case in cases:
-        blob = case_blob(case)
         case_id = str(case["id"])
-        key = exact_hash(blob)
-        if key in exact:
-            hits.append(Overlap(case_id, "exact", exact[key], 1.0))
-            continue
-        shingles = word_shingles(blob)
-        for train_id, other in corpus_shingles:
-            score = minhash_jaccard(shingles, other, num_perm=num_perm)
-            if score >= jaccard_threshold:
-                hits.append(Overlap(case_id, "near", train_id, round(score, 4)))
-                break
+        found: dict[str, Overlap] = {}
+        for field, text in case_fields(case):
+            key = exact_hash(text)
+            shingles = word_shingles(text)
+            signature = _minhash_bands(shingles, num_perm=num_perm)
+            for split, train_id, row_hash, other, row_sig, n_tokens in prepared:
+                current = found.get(split)
+                if current is not None and current.kind == "exact":
+                    continue
+                if row_hash == key:
+                    found[split] = Overlap(case_id, "exact", train_id, 1.0, split, field)
+                    continue
+                if current is not None:
+                    continue
+                if not other or not shingles:
+                    continue
+                score = sum(a == b for a, b in zip(signature, row_sig)) / num_perm
+                contained = len(shingles & other) / len(other)
+                if score >= jaccard_threshold or (n_tokens >= 8 and contained >= jaccard_threshold):
+                    found[split] = Overlap(
+                        case_id,
+                        "near",
+                        train_id,
+                        round(max(score, contained), 4),
+                        split,
+                        field,
+                    )
+        hits.extend(found.values())
     return hits
+
+
+def summarize_overlaps(
+    corpus: list[tuple], overlaps: list[Overlap]
+) -> dict[str, dict]:
+    counts: dict[str, int] = {}
+    for item in corpus:
+        split, _train_id, _text = _row(item)
+        counts[split] = counts.get(split, 0) + 1
+    summary: dict[str, dict] = {}
+    for split, n in sorted(counts.items()):
+        split_hits = [hit for hit in overlaps if hit.split == split]
+        exact_ids = sorted({hit.case_id for hit in split_hits if hit.kind == "exact"})
+        near_ids = sorted(
+            {
+                hit.case_id
+                for hit in split_hits
+                if hit.kind == "near" and hit.case_id not in exact_ids
+            }
+        )
+        summary[split] = {
+            "corpus_rows": n,
+            "exact_cases": len(exact_ids),
+            "near_cases": len(near_ids),
+            "exact_ids": exact_ids,
+            "near_ids": near_ids,
+        }
+    return summary
 
 
 def case_blob(case: dict) -> str:
