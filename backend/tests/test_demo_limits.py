@@ -68,6 +68,46 @@ async def test_global_cap_check_false_when_full(monkeypatch):
     assert await limits.check_global_cap(req) is False
 
 
+@pytest.mark.asyncio
+async def test_guest_session_cap_returns_429(monkeypatch):
+    monkeypatch.setenv("DEMO_GUEST_SESSIONS_PER_HOUR", "5")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    get_settings.cache_clear()
+
+    redis = AsyncMock()
+    redis.incr = AsyncMock(return_value=6)
+    redis.expire = AsyncMock()
+    req = MagicMock()
+    req.app.state.redis = redis
+    req.client.host = "203.0.113.9"
+    req.headers = {}
+
+    with pytest.raises(HTTPException) as exc:
+        await limits.consume_guest_session_quota(req)
+    assert exc.value.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_turnstile_requires_token_when_secret_set(monkeypatch):
+    monkeypatch.setenv("DEMO_TURNSTILE_SECRET_KEY", "secret")
+    get_settings.cache_clear()
+    req = MagicMock()
+    req.client.host = "127.0.0.1"
+    req.headers = {}
+    with pytest.raises(HTTPException) as exc:
+        await limits.verify_turnstile(req, None)
+    assert exc.value.status_code == 400
+    assert "turnstile" in exc.value.detail.lower()
+
+
+@pytest.mark.asyncio
+async def test_turnstile_skipped_without_secret(monkeypatch):
+    monkeypatch.setenv("DEMO_TURNSTILE_SECRET_KEY", "")
+    get_settings.cache_clear()
+    req = MagicMock()
+    await limits.verify_turnstile(req, None)
+
+
 def test_enforce_idea_length(monkeypatch):
     monkeypatch.setenv("DEMO_MAX_IDEA_CHARS", "30")
     get_settings.cache_clear()

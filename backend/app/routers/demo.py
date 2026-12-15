@@ -25,7 +25,12 @@ from app.db.models import (
 )
 from app.db.session import MigrationsSessionLocal, get_db_session
 from app.demo.guest import create_guest_user
-from app.demo.limits import check_global_cap, demo_runs_allowed
+from app.demo.limits import (
+    check_global_cap,
+    consume_guest_session_quota,
+    demo_runs_allowed,
+)
+from app.rag.embeddings import real_embeddings_configured
 from app.guardrail.client import probe_guardrail_health
 
 router = APIRouter(tags=["demo"])
@@ -56,6 +61,9 @@ class DemoStatusResponse(BaseModel):
     # ready | warming_up | disabled | misconfigured
     guardrail_status: str
     guardrail_message: str
+    guardrail_tau: float
+    guardrail_variant: str
+    similar_search_enabled: bool
 
 
 class LlmTimelineItem(BaseModel):
@@ -80,6 +88,8 @@ class GuardrailTimelineItem(BaseModel):
     decision: str
     categories: list[Any]
     score: float | None
+    tau: float
+    variant: str
     latency_ms: int
     false_positive: bool
     created_at: datetime
@@ -122,8 +132,10 @@ class FalsePositiveRequest(BaseModel):
     response_model=GuestSessionResponse,
     summary="Create anonymous guest JWT (no signup)",
 )
-async def guest_session() -> GuestSessionResponse:
-    # Always allow guest identity so examples remain browsable when runs are paused
+async def guest_session(request: Request) -> GuestSessionResponse:
+    # Always allow guest identity so examples remain browsable when runs are paused,
+    # but cap how many sessions one IP can open per hour.
+    await consume_guest_session_quota(request)
     user, token = await create_guest_user()
     return GuestSessionResponse(
         access_token=token,
@@ -181,6 +193,9 @@ async def demo_status(request: Request) -> DemoStatusResponse:
         research_pdf_url=settings.demo_research_pdf_url,
         guardrail_status=g_status,
         guardrail_message=g_msg,
+        guardrail_tau=settings.guardrail_tau_fpr5,
+        guardrail_variant=settings.guardrail_model_variant,
+        similar_search_enabled=real_embeddings_configured(),
     )
 
 
@@ -247,6 +262,7 @@ async def under_the_hood(
                 )
             )
 
+        settings = get_settings()
         return UnderTheHoodResponse(
             idea_id=idea_id,
             llm_calls=timeline,
@@ -257,6 +273,8 @@ async def under_the_hood(
                     decision=g.decision,
                     categories=list(g.categories or []),
                     score=float(g.score) if g.score is not None else None,
+                    tau=settings.guardrail_tau_fpr5,
+                    variant=settings.guardrail_model_variant,
                     latency_ms=int(g.latency_ms or 0),
                     false_positive=bool(g.false_positive),
                     created_at=g.created_at or datetime.now(timezone.utc),

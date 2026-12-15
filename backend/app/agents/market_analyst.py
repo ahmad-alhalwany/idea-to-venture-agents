@@ -35,6 +35,13 @@ from app.guardrail.client import filter_safe_snippets
 from app.tools.web_search import SearchHit, format_hits_for_prompt, search_web
 
 
+def is_low_evidence(screened: int, kept: int) -> bool:
+    """True when more than half of the screened snippets were dropped, including none left."""
+    if screened <= 0:
+        return False
+    return kept * 2 < screened
+
+
 # ── Pydantic Schema for Structured Output ────────────────────
 
 class CompetitorSchema(BaseModel):
@@ -187,10 +194,15 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
         checkpoint="web_snippet",
     )
     safe_urls = {url for url, _ in safe_pairs}
-    if len(safe_urls) < len(hits):
-        dropped = len(hits) - len(safe_urls)
+    screened = len(hits)
+    kept = len(safe_urls)
+    low_evidence = is_low_evidence(screened, kept)
+    if kept < screened:
+        dropped = screened - kept
         print(f"🛡️ Guardrail dropped {dropped} web snippet(s) (indirect injection)")
         hits = [h for h in hits if h.url in safe_urls]
+    if low_evidence:
+        print(f"⚠️  Market low evidence: kept {kept}/{screened} web snippet(s)")
 
     # Local models (Ollama) choke on long research blocks — keep snippets short
     # IMPORTANT: sources list MUST match what the LLM saw (citation index alignment)
@@ -263,6 +275,9 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
             {"title": h.title, "url": h.url, "snippet": h.snippet}
             for h in prompt_hits
         ],
+        "snippets_screened": screened,
+        "snippets_kept": kept,
+        "low_evidence": low_evidence,
     }
 
     # 7. Langfuse generation log (تحليل السوق — المكالمة الأساسية)

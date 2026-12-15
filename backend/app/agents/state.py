@@ -19,7 +19,7 @@ LangGraph States — كل الـ agents في مكان واحد
       (هكذا يبني كل agent على نتيجة من قبله)
 """
 
-from typing import Optional, TypedDict
+from typing import NotRequired, Optional, TypedDict
 
 
 # ══════════════════════════════════════════════════════════════
@@ -167,6 +167,10 @@ class MarketOutput(TypedDict):
     recommendation:    str
     search_queries:    list[str]
     sources:           list[SourceInfo]
+    # Set when the guardrail drops more than half of the web snippets (or all of them).
+    snippets_screened: NotRequired[int]
+    snippets_kept:     NotRequired[int]
+    low_evidence:      NotRequired[bool]
 
 
 class MarketAnalysisState(TypedDict):

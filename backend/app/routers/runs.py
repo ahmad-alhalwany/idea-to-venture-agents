@@ -35,6 +35,7 @@ from app.agents.clarifications import (
     merge_owner_answers,
 )
 from app.agents.idea_context import extract_owner_price_eur
+from app.demo.audit_meta import sanitize_audit_meta
 from app.agents.override import (
     agent_recommendation_from_output,
     is_approve_override,
@@ -891,10 +892,12 @@ async def submit_intake_clarifications(
                 "idea_id": str(idea_id),
                 "stage_run_id": str(stage_run.id),
                 "meta": json.dumps(
-                    {
-                        "clarification_round": new_round,
-                        "answer_count": len([a for a in body.answers if (a or "").strip()]),
-                    }
+                    sanitize_audit_meta(
+                        {
+                            "clarification_round": new_round,
+                            "answer_count": len([a for a in body.answers if (a or "").strip()]),
+                        }
+                    )
                 ),
             },
         )
@@ -1801,14 +1804,16 @@ async def decide_on_critic(
                     "idea_id": str(idea_id),
                     "stage_run_id": str(stage_run.id),
                     "meta": json.dumps(
-                        {
-                            "decision": body.decision.value,
-                            "from_stage": IdeaStage.CRITIC.value,
-                            "to_stage": to_stage,
-                            "send_back": body.decision == ApprovalDecision.SEND_BACK,
-                            "override": bool(override_payload),
-                            "stale_stages": stale_marked,
-                        }
+                        sanitize_audit_meta(
+                            {
+                                "decision": body.decision.value,
+                                "from_stage": IdeaStage.CRITIC.value,
+                                "to_stage": to_stage,
+                                "send_back": body.decision == ApprovalDecision.SEND_BACK,
+                                "override": bool(override_payload),
+                                "stale_stages": stale_marked,
+                            }
+                        )
                     ),
                 },
             )

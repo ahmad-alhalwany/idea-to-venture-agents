@@ -135,6 +135,41 @@ async def consume_run_quota(request: Request, guest_id: "uuid.UUID") -> None:
             )
 
 
+async def consume_guest_session_quota(request: Request) -> None:
+    """Limit anonymous session creation per IP. 429 above the hourly cap."""
+    settings = get_settings()
+    limit = settings.demo_guest_sessions_per_hour
+    redis: Redis | None = getattr(request.app.state, "redis", None)
+    if redis is None:
+        if settings.environment == "production":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Rate limiter unavailable",
+            )
+        return
+
+    ip = _client_ip(request)
+    key = f"demo:guest-session:{ip}"
+    try:
+        count = await _hit(redis, key, window_seconds=3600)
+    except Exception as exc:
+        logger.warning("guest session cap failed: %s", exc)
+        if settings.environment == "production":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Rate limiter unavailable",
+            ) from exc
+        return
+    if count > limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"Too many guest sessions from this network ({limit}/hour). "
+                "Wait and try again, or open an example idea you already have."
+            ),
+        )
+
+
 async def verify_turnstile(request: Request, token: str | None) -> None:
     """Cloudflare Turnstile — skipped when secret empty (local/dev)."""
     settings = get_settings()

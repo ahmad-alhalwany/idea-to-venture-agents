@@ -73,6 +73,9 @@ export interface DemoStatus {
   research_pdf_url: string;
   guardrail_status: string;
   guardrail_message: string;
+  guardrail_tau: number;
+  guardrail_variant: string;
+  similar_search_enabled: boolean;
 }
 
 export interface UnderTheHoodResponse {
@@ -97,6 +100,8 @@ export interface UnderTheHoodResponse {
     decision: string;
     categories: unknown[];
     score: number | null;
+    tau: number;
+    variant: string;
     latency_ms: number;
     false_positive: boolean;
     created_at: string;
@@ -192,6 +197,9 @@ export interface MarketOutput {
   search_queries?: string[];
   /** نتائج DuckDuckGo الحقيقية — ليست من هلوسة LLM */
   sources?: MarketSource[];
+  snippets_screened?: number;
+  snippets_kept?: number;
+  low_evidence?: boolean;
 }
 
 export interface BusinessCostItem {

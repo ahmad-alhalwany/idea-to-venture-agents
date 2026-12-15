@@ -1,20 +1,39 @@
-# Paste into the host Caddyfile (alongside Cosonova). Replace the subdomain.
+# Paste into the Caddy container that already fronts the other app.
+# Caddy must be attached to the external Docker network "edge"
+# (see the compose lines at the bottom). Do not publish host ports for this app.
 #
 # demo.example.com {
 #     import idea_to_venture_demo
 # }
 
 (idea_to_venture_demo) {
-	# Static / Next
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
 	handle /api/* {
 		uri strip_prefix /api
-		reverse_proxy api:8000
+		reverse_proxy itv-api:8000
 	}
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy itv-web:3000
 	}
 }
 
-# If api/web are not on Caddy's Docker network, use host ports instead, e.g.:
-#   reverse_proxy 127.0.0.1:8000
-#   reverse_proxy 127.0.0.1:3000
+# Add to the OTHER app's docker-compose.prod.yml (the project that runs Caddy):
+#
+# services:
+#   caddy:
+#     networks:
+#       - <the network Caddy already uses>
+#       - edge
+#
+# networks:
+#   edge:
+#     external: true
+#     name: edge
+#
+# Create the network once on the server, before either compose up:
+#   docker network create edge

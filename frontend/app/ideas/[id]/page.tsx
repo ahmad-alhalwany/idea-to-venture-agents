@@ -7,7 +7,7 @@ import {
   SEND_BACK_TARGETS,
   type EvaluationOutput, type MarketOutput, type BusinessCaseOutput, type CriticOutput, type RunResponse,
   type IdeaCostResponse, type IntakeOutput, type ApprovalHistoryItem, type CriticDecision, type SendBackTarget,
-  getUnderTheHood, verifyAuditLog, getEvidence, reportGuardrailFalsePositive
+  getUnderTheHood, verifyAuditLog, getEvidence, reportGuardrailFalsePositive, getDemoStatus
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { STAGE_META } from "@/lib/utils";
@@ -330,12 +330,14 @@ function IntakePanel({
 // ── Evaluation Panel ─────────────────────────────────────────
 
 function EvaluationPanel({
+  similarSearchEnabled = true,
   evaluation,
   status,
   ideaId,
   canDecide,
   onEditRerun,
 }: {
+  similarSearchEnabled?: boolean;
   evaluation: EvaluationOutput;
   status: string;
   ideaId: string;
@@ -400,6 +402,12 @@ function EvaluationPanel({
             ) : null
           )}
         </div>
+      )}
+
+      {!similarSearchEnabled && (
+        <p className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          Similar-idea search is disabled in the live demo.
+        </p>
       )}
 
       {(evaluation.similar_ideas?.length ?? evaluation.similar_idea_ids?.length ?? 0) > 0 && (
@@ -578,6 +586,15 @@ function MarketAnalysisPanel({
       </div>
 
       {/* Market Size */}
+      {market.low_evidence && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Low evidence — the guardrail dropped most web snippets before they reached the analyst
+          {typeof market.snippets_kept === "number" && typeof market.snippets_screened === "number"
+            ? ` (${market.snippets_kept}/${market.snippets_screened} kept).`
+            : "."}
+        </p>
+      )}
+
       <div className="bg-indigo-50 rounded-xl px-4 py-3">
         <p className="text-xs font-semibold text-indigo-500 uppercase tracking-wide mb-1">Market Size</p>
         <p className="text-sm font-medium text-indigo-900">{market.market_size}</p>
@@ -1078,6 +1095,11 @@ function UnderTheHoodPanel({ ideaId }: { ideaId: string }) {
                   <span className={g.decision === "allow" ? "text-green-700" : "text-red-700"}>
                     {g.decision}
                   </span>
+                  {g.score != null && (
+                    <span className="text-gray-500">score {g.score.toFixed(3)}</span>
+                  )}
+                  <span className="text-gray-500">tau {g.tau}</span>
+                  <span className="text-gray-500">{g.variant} INT8</span>
                   <span className="text-gray-400">{g.latency_ms}ms</span>
                   {!g.false_positive && g.decision !== "allow" && (
                     <button
@@ -1561,6 +1583,11 @@ function IdeaDetailContent() {
         : false,
   });
 
+  const { data: demoStatus } = useQuery({
+    queryKey: ["demo-status"],
+    queryFn: getDemoStatus,
+  });
+
   const { data: approvalHistory } = useQuery({
     queryKey: ["idea-approvals", id],
     queryFn: () => getIdeaApprovals(id),
@@ -1860,6 +1887,7 @@ function IdeaDetailContent() {
         {/* ── Evaluation result panel ─────────────────────────── */}
         {showResult && evaluation && (
           <EvaluationPanel
+            similarSearchEnabled={demoStatus?.similar_search_enabled !== false}
             evaluation={evaluation}
             status={evalStatus ?? ""}
             ideaId={idea.id}

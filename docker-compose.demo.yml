@@ -68,7 +68,10 @@ services:
       redis:
         condition: service_healthy
     mem_limit: 512m
-    networks: [demo_net]
+    networks:
+      demo_net: {}
+      edge:
+        aliases: [itv-api]
 
   web:
     build:
@@ -76,9 +79,14 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
     restart: unless-stopped
+    environment:
+      HOSTNAME: "0.0.0.0"
     depends_on: [api]
     mem_limit: 256m
-    networks: [demo_net]
+    networks:
+      demo_net: {}
+      edge:
+        aliases: [itv-web]
 
 volumes:
   demo_postgres_data:
@@ -86,3 +94,7 @@ volumes:
 networks:
   demo_net:
     driver: bridge
+  # Shared with the other app's Caddy. Create once: docker network create edge
+  edge:
+    external: true
+    name: edge
