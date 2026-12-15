@@ -1,0 +1,7 @@
+# Extra pins for a live run. Unit tests need only the backend venv.
+# ONNX INT8: install deploy/guardrail/requirements.txt (onnxruntime, transformers).
+# Baselines (CPU):
+#   transformers==4.46.3
+#   torch  (CPU wheel) for ProtectAI and Llama-Prompt-Guard-2-86M
+# Figures:
+#   matplotlib==3.9.2

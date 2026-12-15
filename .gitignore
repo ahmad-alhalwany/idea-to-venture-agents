@@ -82,3 +82,6 @@ Thumbs.db
 .cursor/
 .claude/
 agent-transcripts/
+research/agentic_bench/.cache/
+research/agentic_bench/results/*
+!research/agentic_bench/results/.gitkeep

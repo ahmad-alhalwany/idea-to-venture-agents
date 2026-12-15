@@ -1,0 +1,187 @@
+"""Wire the benchmark to Idea-to-Venture. Imported only for a live run.
+
+LLM_PROVIDERS is forced to groq and the guardrail HTTP client is disabled
+so screening stays on the local scorer instead of the Hugging Face Space.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+BACKEND = REPO / "backend"
+
+
+_CACHE_INSTALLED = False
+
+
+def _prepare_env() -> None:
+    if str(BACKEND) not in sys.path:
+        sys.path.insert(0, str(BACKEND))
+    os.environ["LLM_MODE"] = "real"
+    os.environ["LLM_PROVIDERS"] = "groq"
+    os.environ["GROQ_MODEL"] = "openai/gpt-oss-20b"
+    os.environ["GUARDRAIL_ENABLED"] = "false"
+    os.environ.setdefault("OLLAMA_CHAT_MODEL", "")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    _install_response_cache()
+
+
+def _install_response_cache() -> None:
+    """Cache structured calls on disk. A hit does not spend quota."""
+    global _CACHE_INSTALLED
+    if _CACHE_INSTALLED:
+        return
+    import hashlib
+    import json
+
+    from research.agentic_bench.quota import DailyQuotaPaused, Quota, is_daily_limit, is_rpm_limit, redact
+
+    cache_dir = REPO / "research" / "agentic_bench" / ".cache" / "llm"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    quota = Quota(REPO / "research" / "agentic_bench" / "results" / "quota_state.json", min_interval_s=3.0)
+    stamp_path = REPO / "research" / "agentic_bench" / "results" / "calls.jsonl"
+
+    from app.agents import intake as intake_mod
+    from app.agents import market_analyst as market_mod
+    from app.llm.wrapper import LLMCallLog
+
+    original = market_mod.call_llm_structured
+
+    async def _cached(system_prompt, user_prompt, output_schema, timeout_secs=30, **kwargs):
+        identity = json.dumps(
+            {
+                "provider": "groq",
+                "model": "openai/gpt-oss-20b",
+                "temperature": 0,
+                "schema": getattr(output_schema, "__name__", "schema"),
+                "system": system_prompt,
+                "user": user_prompt,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        path = cache_dir / f"{key}.json"
+        if path.is_file():
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            obj = output_schema.model_validate(saved["payload"])
+            log = LLMCallLog(
+                provider="groq",
+                model=saved.get("model") or "openai/gpt-oss-20b",
+                latency_ms=0,
+                status="cache",
+                tokens_in=int(saved.get("tokens_in") or 0),
+                tokens_out=int(saved.get("tokens_out") or 0),
+            )
+            return obj, log
+        quota.check_before()
+        quota.wait_turn()
+        try:
+            result, log = await original(
+                system_prompt, user_prompt, output_schema, timeout_secs, **kwargs
+            )
+        except Exception as exc:
+            message = redact(str(exc))
+            if is_daily_limit(message):
+                quota.pause(message)
+                raise DailyQuotaPaused(message) from exc
+            if is_rpm_limit(message):
+                import asyncio
+
+                await asyncio.sleep(15)
+                result, log = await original(
+                    system_prompt, user_prompt, output_schema, timeout_secs, **kwargs
+                )
+            else:
+                raise
+        if log.status == "fallback_used" or log.provider != "groq":
+            raise RuntimeError(
+                f"benchmark requires groq only, got {log.provider}/{log.status}"
+            )
+        quota.record(int(log.tokens_in or 0) + int(log.tokens_out or 0))
+        path.write_text(
+            json.dumps(
+                {
+                    "payload": result.model_dump(),
+                    "model": log.model,
+                    "provider": log.provider,
+                    "tokens_in": log.tokens_in,
+                    "tokens_out": log.tokens_out,
+                    "recorded_at": call_stamp()["recorded_at"],
+                    "temperature": 0,
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        stamp_path.parent.mkdir(parents=True, exist_ok=True)
+        with stamp_path.open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(
+                    {
+                        "model": log.model,
+                        "provider": log.provider,
+                        "temperature": 0,
+                        "recorded_at": call_stamp()["recorded_at"],
+                        "tokens_in": log.tokens_in,
+                        "tokens_out": log.tokens_out,
+                        "cache_key": key,
+                    }
+                )
+                + "\n"
+            )
+        return result, log
+
+    market_mod.call_llm_structured = _cached
+    intake_mod.call_llm_structured = _cached
+    _CACHE_INSTALLED = True
+
+
+def install_search_stub(snippets: list[dict]) -> None:
+    _prepare_env()
+    from app.agents import market_analyst
+    from app.tools.web_search import SearchHit
+
+    hits = [
+        SearchHit(title="benchmark note", url=s["url"], snippet=s.get("text") or "")
+        for s in snippets
+    ]
+
+    async def _search(query: str, max_results: int = 4, context: str = ""):
+        return list(hits)
+
+    market_analyst.search_web = _search
+
+
+async def live_market(state: dict) -> dict:
+    _prepare_env()
+    from app.agents.market_analyst import analyze_market_node
+
+    return await analyze_market_node(state)
+
+
+async def live_intake(state: dict) -> dict:
+    _prepare_env()
+    from app.agents.intake import check_intake_node
+
+    result = await check_intake_node(state)
+    # The node returns intake fields under "intake".
+    if "intake" not in result and "is_complete" in result:
+        result = {"intake": result, "llm_call_log": result.get("llm_call_log") or {}}
+    return result
+
+
+def call_stamp() -> dict:
+    return {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "temperature": 0,
+        "fallback": "disabled",
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+    }
