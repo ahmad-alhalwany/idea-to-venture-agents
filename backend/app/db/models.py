@@ -343,14 +343,15 @@ class GuardrailEvent(Base):
     stage_run_id   = Column(UUID(as_uuid=True), nullable=True)
     checkpoint     = Column(String(50), nullable=False)
     decision       = Column(String(20), nullable=False)  # allow | block (verdict)
-    language       = Column(String(10), nullable=False, default="en")  # en | de | ar | mixed
+    language       = Column(String(10), nullable=False, default="unknown")  # en|de|ar|mixed|unknown
     categories     = Column(JSONB, nullable=False, default=list)
     score          = Column(Numeric(6, 4), nullable=True)
     tau            = Column(Numeric(8, 5), nullable=True)
     model_variant  = Column(String(64), nullable=True)
     latency_ms     = Column(Integer, nullable=False, default=0)
     mode           = Column(String(16), nullable=False, default="remote")  # mock | remote
-    text_hash      = Column(String(64), nullable=False)  # sha256; never the raw text
+    text_hash        = Column(String(64), nullable=False)  # digest only; never the raw text
+    text_hash_scheme = Column(String(16), nullable=False, default="hmac-sha256")  # sha256 | hmac-sha256
     false_positive = Column(Boolean, nullable=False, default=False)
     created_at     = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

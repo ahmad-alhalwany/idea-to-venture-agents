@@ -8,8 +8,10 @@ Pydantic Settings — قراءة كل الإعدادات من .env
   بدلاً من error غامض لاحقاً في الـ runtime
 """
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -120,6 +122,17 @@ class Settings(BaseSettings):
     guardrail_fail_closed: bool = True
     guardrail_model_variant: str = "v2_xlmr_base"
     guardrail_tau_fpr5: float = 0.97196
+    # HMAC-SHA256 key for guardrail text_hash. Required when ENVIRONMENT=production.
+    # openssl rand -hex 32
+    guardrail_hash_key: str = ""
+
+    @model_validator(mode="after")
+    def require_guardrail_hash_key(self) -> "Settings":
+        if self.environment.strip().lower() == "production" and not (
+            self.guardrail_hash_key or ""
+        ).strip():
+            raise ValueError("GUARDRAIL_HASH_KEY is required in production")
+        return self
 
     # ── Config: يقرأ من .env ────────────────────────────────
     model_config = SettingsConfigDict(

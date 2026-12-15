@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import uuid
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.core.config import get_settings
 from app.db.models import GuardrailEvent
 from app.demo import limits
-from app.guardrail.client import deployment_mode
+from app.guardrail.client import TEXT_HASH_SCHEME, _hash_text, deployment_mode
 from app.guardrail.language import detect_language
 from app.guardrail.stats import ScreenStat, include_in_study, render_markdown, summarize, write_csv
 
@@ -30,6 +33,7 @@ def test_guardrail_event_columns_have_no_raw_text():
         "mode",
         "created_at",
         "text_hash",
+        "text_hash_scheme",
         "false_positive",
     } <= names
     assert "text" not in names
@@ -39,8 +43,35 @@ def test_guardrail_event_columns_have_no_raw_text():
 def test_language_tags():
     assert detect_language("Invoice automation for workshops") == "en"
     assert detect_language("Die Rechnung ist nicht korrekt für die Werkstatt") == "de"
-    assert detect_language("هذا نص عربي طويل عن الفواتير") == "ar"
+    assert detect_language("هذا نص عربي طويل عن الفواتير والخدمات") == "ar"
     assert detect_language("Rechnung und فاتورة together in one note") == "mixed"
+
+
+def test_language_does_not_default_unknown_to_english():
+    assert detect_language("") == "unknown"
+    assert detect_language("Hi") == "unknown"
+    assert detect_language("???") == "unknown"
+    assert detect_language("Bonjour ceci est une phrase francaise assez longue pour le test") == "unknown"
+
+
+def test_text_hash_is_hmac_sha256(monkeypatch):
+    monkeypatch.setenv("GUARDRAIL_HASH_KEY", "unit-test-key")
+    get_settings.cache_clear()
+    digest = _hash_text("hello")
+    assert TEXT_HASH_SCHEME == "hmac-sha256"
+    assert digest != hashlib.sha256(b"hello").hexdigest()
+    assert digest == hmac.new(b"unit-test-key", b"hello", hashlib.sha256).hexdigest()
+    monkeypatch.setenv("GUARDRAIL_HASH_KEY", "other-key")
+    get_settings.cache_clear()
+    assert _hash_text("hello") != digest
+
+
+def test_hash_key_required_in_production(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("GUARDRAIL_HASH_KEY", "")
+    get_settings.cache_clear()
+    with pytest.raises(ValidationError):
+        get_settings()
 
 
 def test_deployment_mode():
@@ -112,6 +143,8 @@ def test_case_study_excludes_examples_and_seed_and_counts_fail_closed(tmp_path):
     md = render_markdown(summary)
     assert "false positives" in md.lower()
     assert "fail-closed" in md.lower()
+    assert "auto-detected" in md.lower()
+    assert "hmac-sha256" in md
     csv_path = tmp_path / "guardrail_stats.csv"
     write_csv(summary, csv_path)
     text = csv_path.read_text(encoding="utf-8")

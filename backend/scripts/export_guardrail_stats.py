@@ -41,6 +41,7 @@ async def _load() -> list[ScreenStat]:
             e.latency_ms,
             e.false_positive,
             e.created_at,
+            e.text_hash_scheme,
             COALESCE(i.is_example, false) AS is_example,
             u.email AS owner_email
         FROM guardrail_events e
@@ -59,7 +60,7 @@ async def _load() -> list[ScreenStat]:
             rows.append(
                 ScreenStat(
                     checkpoint=record["checkpoint"],
-                    language=record["language"] or "en",
+                    language=record["language"] or "unknown",
                     decision=record["decision"],
                     categories=tuple(str(c) for c in cats),
                     latency_ms=int(record["latency_ms"] or 0),
@@ -67,6 +68,7 @@ async def _load() -> list[ScreenStat]:
                     created_at=record["created_at"],
                     is_example=bool(record["is_example"]),
                     owner_email=record["owner_email"],
+                    hash_scheme=record["text_hash_scheme"] or "",
                 )
             )
         return rows

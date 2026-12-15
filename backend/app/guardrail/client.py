@@ -9,6 +9,7 @@ HTTP client for remote eu-guardrail-slm (HF Space) or local mock
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import time
 import uuid
@@ -40,8 +41,19 @@ class ScreenResult:
     windows_checked: int = 1
 
 
+TEXT_HASH_SCHEME = "hmac-sha256"
+
+
 def _hash_text(text: str) -> str:
-    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
+    """HMAC-SHA256 of the screened text. The key never leaves the server."""
+    key = (get_settings().guardrail_hash_key or "").strip()
+    if not key:
+        raise RuntimeError("GUARDRAIL_HASH_KEY is not set")
+    return hmac.new(
+        key.encode("utf-8"),
+        (text or "").encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
 def deployment_mode(url: str) -> str:
@@ -371,7 +383,7 @@ def _persist(
     if result.windows_checked > 1:
         meta_cats = [*meta_cats, f"windows:{result.windows_checked}"]
     hint = (language_hint or "").strip().lower()
-    lang = hint if hint in {"en", "de", "ar", "mixed"} else detect_language(text)
+    lang = hint if hint in {"en", "de", "ar", "mixed", "unknown"} else detect_language(text)
     db.add(
         GuardrailEvent(
             idea_id=idea_id,
@@ -386,5 +398,6 @@ def _persist(
             latency_ms=result.latency_ms,
             mode=deployment_mode(settings.guardrail_url),
             text_hash=result.text_hash,
+            text_hash_scheme=TEXT_HASH_SCHEME,
         )
     )

@@ -30,6 +30,7 @@ class ScreenStat:
     created_at: datetime
     is_example: bool = False
     owner_email: str | None = None
+    hash_scheme: str = ""
 
 
 def include_in_study(
@@ -103,6 +104,7 @@ def summarize(rows: list[ScreenStat]) -> dict[str, Any]:
         "date_end": max(created).isoformat() if created else None,
         "by_checkpoint": _group_rows(rows, lambda r: r.checkpoint),
         "by_language": _group_rows(rows, lambda r: r.language),
+        "hash_schemes": sorted({r.hash_scheme for r in rows if r.hash_scheme}),
     }
 
 
@@ -155,6 +157,16 @@ def render_markdown(summary: dict[str, Any]) -> str:
             "",
             "Block rate excludes fail-closed rows (service unavailable), which are counted above.",
             "Seeded examples and demo-owner accounts are omitted unless `--include-seed` is set.",
+            "Language is auto-detected (heuristic; short texts may be misclassified). "
+            "Uncertain text is stored as unknown, not English.",
+            "text_hash is HMAC-SHA256 for rows with text_hash_scheme=hmac-sha256 "
+            "(server key GUARDRAIL_HASH_KEY, not exported). "
+            "Older rows stay plain SHA-256 (text_hash_scheme=sha256).",
+            (
+                "Hash schemes in this export: " + ", ".join(summary["hash_schemes"])
+                if summary.get("hash_schemes")
+                else "Hash schemes in this export: (none recorded)"
+            ),
             "",
             table("By checkpoint", summary["by_checkpoint"]),
             "",
