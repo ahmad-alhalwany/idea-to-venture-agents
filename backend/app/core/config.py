@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     demo_max_idea_chars: int = 4000
     demo_guest_ttl_days: int = 7
     demo_guest_sessions_per_hour: int = 5
+    demo_fp_reports_per_hour: int = 10
     demo_turnstile_secret_key: str = ""
     demo_turnstile_site_key: str = ""
     # Empty secret in development → Turnstile check skipped

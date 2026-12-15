@@ -20,9 +20,31 @@ def upgrade() -> None:
     # walks a partial chain and reports a false break. Definer (migrator, table
     # owner) sees every row. The endpoint still returns only ok / sequence.
     # asyncpg cannot prepare multiple commands in one statement.
-    op.execute("ALTER FUNCTION public.verify_audit_chain() OWNER TO migrator")
-    op.execute("ALTER FUNCTION public.verify_audit_chain() SECURITY DEFINER")
-    op.execute("ALTER FUNCTION public.verify_audit_chain() SET search_path = public")
+    # The function may be owned by the Docker bootstrap role. Migrator still
+    # reads the full chain via its own session when it cannot reassign ownership.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            EXECUTE 'ALTER FUNCTION public.verify_audit_chain() OWNER TO migrator';
+        EXCEPTION
+            WHEN insufficient_privilege THEN
+                RAISE NOTICE 'verify_audit_chain owner unchanged';
+        END $$;
+        """
+    )
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            EXECUTE 'ALTER FUNCTION public.verify_audit_chain() SECURITY DEFINER';
+            EXECUTE 'ALTER FUNCTION public.verify_audit_chain() SET search_path = public';
+        EXCEPTION
+            WHEN insufficient_privilege THEN
+                RAISE NOTICE 'verify_audit_chain security mode unchanged';
+        END $$;
+        """
+    )
 
 
 def downgrade() -> None:

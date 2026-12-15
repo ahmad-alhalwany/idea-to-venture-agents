@@ -1116,6 +1116,13 @@ function UnderTheHoodPanel({ ideaId }: { ideaId: string }) {
                 </li>
               ))}
             </ul>
+            {fp.isError && (
+              <p className="mt-2 text-xs text-red-600">
+                {fp.error instanceof Error
+                  ? fp.error.message
+                  : "Could not save that report. Try again later."}
+              </p>
+            )}
           </div>
           <button
             type="button"

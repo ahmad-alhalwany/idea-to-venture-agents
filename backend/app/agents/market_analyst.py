@@ -16,6 +16,8 @@ Market Analysis Agent — LangGraph Graph
     - context يتراكم بين الـ agents
 """
 
+import uuid
+
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
@@ -192,6 +194,8 @@ async def analyze_market_node(state: MarketAnalysisState) -> dict:
     safe_pairs = await filter_safe_snippets(
         [(h.url, h.snippet or "") for h in hits],
         checkpoint="web_snippet",
+        idea_id=uuid.UUID(str(state["idea_id"])) if state.get("idea_id") else None,
+        stage_run_id=uuid.UUID(str(state["stage_run_id"])) if state.get("stage_run_id") else None,
     )
     safe_urls = {url for url, _ in safe_pairs}
     screened = len(hits)

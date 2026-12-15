@@ -223,7 +223,8 @@ export default function NewIdeaPage() {
 
               <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2">
                 Privacy: inputs may be sent to Groq / Gemini / OpenRouter / Cloudflare.
-                Guest data is deleted after 7 days. Limit: {demo?.guest_runs_per_day ?? 2} run(s)/day.
+                Guest data is deleted after 7 days. Guardrail statistics keep a hash of
+                the text, not the text. Limit: {demo?.guest_runs_per_day ?? 2} run(s)/day.
               </p>
 
               {formError && (

@@ -14,6 +14,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import HTTPException, status
@@ -21,6 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.models import GuardrailEvent
+from app.db.session import MigrationsSessionLocal
+from app.guardrail.language import detect_language
 from app.guardrail.protocol import sliding_windows
 
 logger = logging.getLogger(__name__)
@@ -39,6 +42,14 @@ class ScreenResult:
 
 def _hash_text(text: str) -> str:
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
+
+
+def deployment_mode(url: str) -> str:
+    """mock when the screener is on this machine; remote for the HF Space."""
+    host = (urlparse(url or "").hostname or "").lower()
+    if host in {"localhost", "127.0.0.1", "::1", "guardrail"}:
+        return "mock"
+    return "remote"
 
 
 def _auth_headers() -> dict[str, str]:
@@ -228,8 +239,9 @@ async def screen_text(
             latency_ms=0,
             text_hash=text_hash,
         )
-        if db is not None:
-            await _persist(db, result, checkpoint, idea_id, stage_run_id)
+        await _record(
+            db, result, checkpoint, idea_id, stage_run_id, text, language_hint
+        )
         return result
 
     windows = sliding_windows(text) if use_sliding_window else [text or ""]
@@ -259,8 +271,9 @@ async def screen_text(
             latency_ms=latency_ms,
             text_hash=text_hash,
         )
-        if db is not None:
-            await _persist(db, result, checkpoint, idea_id, stage_run_id)
+        await _record(
+            db, result, checkpoint, idea_id, stage_run_id, text, language_hint
+        )
         if settings.guardrail_fail_closed:
             if raise_on_block:
                 raise HTTPException(
@@ -275,12 +288,12 @@ async def screen_text(
             latency_ms=latency_ms,
             text_hash=text_hash,
         )
-        if db is not None:
-            await _persist(db, result, checkpoint, idea_id, stage_run_id)
+        await _record(
+            db, result, checkpoint, idea_id, stage_run_id, text, language_hint
+        )
         return result
 
-    if db is not None:
-        await _persist(db, result, checkpoint, idea_id, stage_run_id)
+    await _record(db, result, checkpoint, idea_id, stage_run_id, text, language_hint)
 
     if result.decision == "block" and raise_on_block:
         raise HTTPException(
@@ -297,6 +310,8 @@ async def filter_safe_snippets(
     snippets: list[tuple[str, str]],
     *,
     checkpoint: str = "web_snippet",
+    idea_id: uuid.UUID | None = None,
+    stage_run_id: uuid.UUID | None = None,
 ) -> list[tuple[str, str]]:
     settings = get_settings()
     if not settings.guardrail_enabled or not snippets:
@@ -306,6 +321,8 @@ async def filter_safe_snippets(
         result = await screen_text(
             snippet or "",
             checkpoint=checkpoint,
+            idea_id=idea_id,
+            stage_run_id=stage_run_id,
             raise_on_block=False,
             use_sliding_window=False,
         )
@@ -320,25 +337,54 @@ async def filter_safe_snippets(
     return kept
 
 
-async def _persist(
+async def _record(
+    db: AsyncSession | None,
+    result: ScreenResult,
+    checkpoint: str,
+    idea_id: uuid.UUID | None,
+    stage_run_id: uuid.UUID | None,
+    text: str,
+    language_hint: str | None = None,
+) -> None:
+    """One row per screen call. Opens a migrator session when the caller has no db."""
+    if db is not None:
+        _persist(db, result, checkpoint, idea_id, stage_run_id, text, language_hint)
+        return
+    if idea_id is None:
+        return
+    async with MigrationsSessionLocal() as session:
+        async with session.begin():
+            _persist(session, result, checkpoint, idea_id, stage_run_id, text, language_hint)
+
+
+def _persist(
     db: AsyncSession,
     result: ScreenResult,
     checkpoint: str,
     idea_id: uuid.UUID | None,
     stage_run_id: uuid.UUID | None,
+    text: str,
+    language_hint: str | None = None,
 ) -> None:
+    settings = get_settings()
     meta_cats = [c for c in result.categories if c == "prompt_injection" or c == "service_unavailable"]
     if result.windows_checked > 1:
         meta_cats = [*meta_cats, f"windows:{result.windows_checked}"]
+    hint = (language_hint or "").strip().lower()
+    lang = hint if hint in {"en", "de", "ar", "mixed"} else detect_language(text)
     db.add(
         GuardrailEvent(
             idea_id=idea_id,
             stage_run_id=stage_run_id,
             checkpoint=checkpoint,
             decision=result.decision,
+            language=lang,
             categories=meta_cats,
             score=result.score,
+            tau=settings.guardrail_tau_fpr5,
+            model_variant=settings.guardrail_model_variant,
             latency_ms=result.latency_ms,
+            mode=deployment_mode(settings.guardrail_url),
             text_hash=result.text_hash,
         )
     )

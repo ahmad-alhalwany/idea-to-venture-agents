@@ -27,6 +27,7 @@ from app.db.session import MigrationsSessionLocal, get_db_session
 from app.demo.guest import create_guest_user
 from app.demo.limits import (
     check_global_cap,
+    consume_false_positive_quota,
     consume_guest_session_quota,
     demo_runs_allowed,
 )
@@ -383,7 +384,10 @@ async def report_false_positive(
     idea_id: uuid.UUID,
     body: FalsePositiveRequest,
     current_user: CurrentUser,
+    request: Request,
 ) -> None:
+    """Mark a blocked event. The body is only an event id — no text is stored."""
+    await consume_false_positive_quota(request, current_user.id)
     rls_ctx = get_rls_context(current_user)
     async with get_db_session(rls_ctx) as db:
         idea = (
@@ -403,4 +407,9 @@ async def report_false_positive(
         ).scalar_one_or_none()
         if ev is None:
             raise HTTPException(status_code=404, detail="Guardrail event not found")
+        if ev.decision == "allow":
+            raise HTTPException(
+                status_code=400,
+                detail="Only blocked screens can be reported as false positives",
+            )
         ev.false_positive = True

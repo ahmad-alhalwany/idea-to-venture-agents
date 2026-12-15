@@ -170,6 +170,36 @@ async def consume_guest_session_quota(request: Request) -> None:
         )
 
 
+async def consume_false_positive_quota(request: Request, user_id: "uuid.UUID") -> None:
+    """Cap false-positive reports per user. Stores no text."""
+    settings = get_settings()
+    limit = settings.demo_fp_reports_per_hour
+    redis: Redis | None = getattr(request.app.state, "redis", None)
+    if redis is None:
+        if settings.environment == "production":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Rate limiter unavailable",
+            )
+        return
+    key = f"demo:fp:{user_id}"
+    try:
+        count = await _hit(redis, key, window_seconds=3600)
+    except Exception as exc:
+        logger.warning("false-positive cap failed: %s", exc)
+        if settings.environment == "production":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Rate limiter unavailable",
+            ) from exc
+        return
+    if count > limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many false-positive reports ({limit}/hour). Try again later.",
+        )
+
+
 async def verify_turnstile(request: Request, token: str | None) -> None:
     """Cloudflare Turnstile — skipped when secret empty (local/dev)."""
     settings = get_settings()

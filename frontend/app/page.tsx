@@ -131,11 +131,13 @@ export default function LandingPage() {
           <div className="flex items-start gap-3">
             <Shield className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <div className="text-sm text-slate-300">
-              <p className="font-medium text-slate-100">
-                Safety layer from research
-              </p>
+              <p className="font-medium text-slate-100">Research</p>
               <p className="mt-1 leading-relaxed">
-                Binary prompt-injection classifier (`SAFE` / `UNSAFE`) from{" "}
+                What runs live is a binary SAFE/UNSAFE prompt-injection classifier
+                (ONNX INT8, <span className="font-mono">v2_xlmr_base</span>,{" "}
+                <span className="font-mono">tau_fpr5</span> recalibrated for INT8
+                at 0.97196). It does not detect PII and it does not assign
+                sub-categories. Code:{" "}
                 <a
                   href={guardrailRepo}
                   target="_blank"
@@ -144,11 +146,16 @@ export default function LandingPage() {
                 >
                   eu-guardrail-slm
                 </a>
-                {" "}
-                — ONNX INT8 `v2_xlmr_base` on a separate Hugging Face Space,
-                windows 256/128 (max), `tau_fpr5_int8 = 0.97196`. Screens user
-                ideas, web snippets, and reviewer comments. Categories are only
-                `prompt_injection` or empty.
+                . Weights:{" "}
+                <a
+                  href="https://huggingface.co/ahmadahmad123a123a/eu-guardrail-slm-onnx"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-cyan-300 underline-offset-2 hover:underline"
+                >
+                  Hugging Face model repo
+                </a>
+                . Screens user ideas, web snippets, and reviewer comments.
               </p>
               {demo?.guardrail_status === "warming_up" && (
                 <p className="mt-3 text-amber-200/90">{demo.guardrail_message}</p>
@@ -175,7 +182,9 @@ export default function LandingPage() {
               <p className="mt-1 leading-relaxed">
                 If you run your own idea, the text is sent to third-party LLM providers
                 (free tiers). Do not enter personal or confidential data. Guest ideas are
-                deleted after 7 days. Pre-computed examples need no LLM calls.
+                deleted after 7 days. Guardrail statistics are stored without the text
+                (a hash only), for the research deployment case study. Pre-computed
+                examples need no LLM calls.
               </p>
             </div>
           </div>
