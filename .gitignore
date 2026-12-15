@@ -80,4 +80,5 @@ Thumbs.db
 # Cursor / local agent noise (optional)
 # ============================================================
 .cursor/
+.claude/
 agent-transcripts/
