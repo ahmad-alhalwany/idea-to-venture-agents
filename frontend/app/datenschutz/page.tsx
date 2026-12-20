@@ -126,18 +126,6 @@ export default function DatenschutzPage() {
             </p>
           </section>
         </div>
-
-        <footer className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800/80 pt-6 text-xs text-slate-500">
-          <span>Idea-to-Venture Agent Pipeline</span>
-          <div className="flex gap-4">
-            <Link href="/" className="hover:text-slate-300 transition-colors">
-              Startseite
-            </Link>
-            <Link href="/impressum" className="hover:text-slate-300 transition-colors">
-              Impressum
-            </Link>
-          </div>
-        </footer>
       </main>
     </div>
   );

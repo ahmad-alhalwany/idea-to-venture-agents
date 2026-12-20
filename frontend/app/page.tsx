@@ -371,24 +371,8 @@ export default function LandingPage() {
           </section>
         </div>
 
-        {/* Footer */}
-        <footer className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800/80 pt-6 text-xs text-slate-500">
-          <span>Idea-to-Venture Agent Pipeline</span>
-          <div className="flex flex-wrap gap-4">
-            <Link href="/impressum" className="hover:text-slate-300 transition-colors">
-              Impressum
-            </Link>
-            <Link href="/datenschutz" className="hover:text-slate-300 transition-colors">
-              Datenschutz
-            </Link>
-            <a href={portfolio} className="hover:text-slate-300 transition-colors">
-              Portfolio
-            </a>
-            <a href={guardrailRepo} className="hover:text-slate-300 transition-colors">
-              eu-guardrail-slm
-            </a>
-          </div>
-        </footer>
+        {/* Bottom spacing before global footer */}
+        <div className="h-8" />
       </main>
     </div>
   );
