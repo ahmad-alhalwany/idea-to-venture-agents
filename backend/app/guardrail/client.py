@@ -212,30 +212,51 @@ async def _post_screen(
     raise last_exc
 
 
+_HEALTH_CACHE_TTL_SECS = 60.0
+_health_cache: tuple[str, float, str] | None = None  # (url, monotonic_ts, status)
+
+
+def clear_health_cache() -> None:
+    global _health_cache
+    _health_cache = None
+
+
 async def probe_guardrail_health() -> str:
     """
     ready | warming_up | disabled | misconfigured
     Used by /demo/status (free HF Spaces sleep → warming_up).
+    Cached server-side for 60s so page loads never hammer the remote Space.
     """
+    global _health_cache
     settings = get_settings()
     if not settings.guardrail_enabled:
         return "disabled"
-    if not (settings.guardrail_url or "").strip():
+    base_url = (settings.guardrail_url or "").strip().rstrip("/")
+    if not base_url:
         return "misconfigured"
-    url = f"{settings.guardrail_url.rstrip('/')}/health"
+    now = time.monotonic()
+    if (
+        _health_cache is not None
+        and _health_cache[0] == base_url
+        and (now - _health_cache[1]) < _HEALTH_CACHE_TTL_SECS
+    ):
+        return _health_cache[2]
+
+    url = f"{base_url}/health"
     try:
         async with httpx.AsyncClient(timeout=_client_timeout()) as client:
             # /health is public — no key required
             resp = await client.get(url)
             if resp.status_code == 200:
                 body = resp.json()
-                if body.get("ready") is False:
-                    return "warming_up"
-                return "ready"
-            return "warming_up"
+                state = "warming_up" if body.get("ready") is False else "ready"
+            else:
+                state = "warming_up"
     except Exception as exc:
         logger.info("guardrail health probe failed: %s", exc)
-        return "warming_up"
+        state = "warming_up"
+    _health_cache = (base_url, time.monotonic(), state)
+    return state
 
 
 async def screen_text(

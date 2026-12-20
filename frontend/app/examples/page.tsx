@@ -52,10 +52,10 @@ export default function ExamplesPage() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-widest text-cyan-700">
-              Zero-LLM snapshots
+              Pre-computed snapshots
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-              Example runs
+              Sample runs
             </h1>
             <p className="mt-1 text-sm text-slate-600 max-w-2xl">
               Explore completed 5-agent pipelines — every stage output, HITL approval

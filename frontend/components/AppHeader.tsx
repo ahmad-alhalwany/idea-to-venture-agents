@@ -25,6 +25,8 @@ export function AppHeader({ maxWidth = "4xl" }: AppHeaderProps) {
     queryKey: ["demo-status"],
     queryFn: getDemoStatus,
     staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: false,
     retry: 1,
   });
 

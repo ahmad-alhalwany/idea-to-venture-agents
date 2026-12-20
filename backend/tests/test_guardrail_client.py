@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from app.core.config import get_settings
 from app.guardrail.client import (
+    clear_health_cache,
     filter_safe_snippets,
     probe_guardrail_health,
     screen_text,
@@ -21,8 +22,10 @@ from app.guardrail.client import (
 @pytest.fixture(autouse=True)
 def _clear_settings():
     get_settings.cache_clear()
+    clear_health_cache()
     yield
     get_settings.cache_clear()
+    clear_health_cache()
 
 
 class _FakeResp:
@@ -131,6 +134,9 @@ async def test_probe_health_ready(monkeypatch):
 
     with patch("app.guardrail.client.httpx.AsyncClient", return_value=client):
         assert await probe_guardrail_health() == "ready"
+        # Second call within 60s must be served from server-side cache (no second HTTP probe)
+        assert await probe_guardrail_health() == "ready"
+    assert client.get.await_count == 1
 
 
 @pytest.mark.asyncio

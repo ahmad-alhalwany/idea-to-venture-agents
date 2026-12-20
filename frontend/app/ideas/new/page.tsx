@@ -312,7 +312,7 @@ export default function NewIdeaPage() {
             <p>
               {demo.message}{" "}
               <Link href="/examples" className="font-medium underline">
-                Browse pre-computed examples (0 LLM calls)
+                Browse sample runs
               </Link>
               .
             </p>
@@ -449,7 +449,7 @@ export default function NewIdeaPage() {
                   {(formError.kind === "rate_limit" || formError.kind === "paused" || formError.kind === "guardrail_unavailable") && (
                     <p className="pt-1">
                       <Link href="/examples" className="font-medium underline">
-                        Browse pre-computed examples (0 LLM calls) →
+                        Browse sample runs →
                       </Link>
                     </p>
                   )}

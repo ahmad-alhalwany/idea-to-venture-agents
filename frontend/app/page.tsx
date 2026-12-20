@@ -75,7 +75,7 @@ const PILLARS = [
   },
   {
     icon: Activity,
-    title: "Zero-cost ops & evals",
+    title: "Low-cost ops & evals",
     body: "Groq → OpenRouter → Cloudflare → Gemini fallback chain, per-call token/€ tracking, Langfuse traces, and pytest regression evals.",
   },
 ];
@@ -151,7 +151,7 @@ export default function LandingPage() {
           Intake → Evaluation → Market Analysis → Business Case → Critic with a
           mandatory human approval gate between every stage — built to demonstrate
           row-level permissions, deterministic Python finance, structured evals, and
-          prompt-injection screening at zero cloud LLM cost.
+          prompt-injection screening on free-tier LLM providers.
         </p>
 
         {/* Primary actions */}
@@ -166,7 +166,7 @@ export default function LandingPage() {
             href="/examples"
             className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-5 py-2.5 text-sm font-medium text-slate-100 hover:border-slate-500 hover:bg-slate-800/70 transition"
           >
-            Browse examples (0 LLM)
+            Browse sample runs
           </Link>
           <a
             href={github}
@@ -348,14 +348,17 @@ export default function LandingPage() {
               <div className="text-xs sm:text-sm text-slate-300 space-y-2">
                 <p className="font-semibold text-white">Privacy &amp; data retention</p>
                 <p className="leading-relaxed">
-                  If you run your own idea, the text is sent to third-party LLM providers
-                  (free tiers). Do not enter personal or confidential data. Guest ideas are
-                  purged automatically after 7 days.
+                  If you submit your own idea, the text is sent to third-party LLM
+                  providers (Groq, OpenRouter, Cloudflare, or Gemini). Do not enter
+                  personal or confidential data. Guest accounts expire after 7 days and
+                  are purged by a background job running every 6 hours — deleting ideas,
+                  stage runs, LLM logs, and LangGraph checkpoints.
                 </p>
                 <p className="leading-relaxed text-slate-400 text-xs">
-                  Guardrail telemetry stores only an HMAC-SHA256 hash, verdict, score, tau,
-                  variant, heuristic language tag, and latency — never the raw text.
-                  Pre-computed example runs require zero LLM calls.
+                  Guardrail events (<span className="font-mono">guardrail_events</span>)
+                  store only an HMAC-SHA256 hash, heuristic language tag, score, tau,
+                  model variant, verdict, and latency — never the raw text. Sample runs
+                  are pre-computed and make no external LLM calls.
                 </p>
               </div>
             </div>
