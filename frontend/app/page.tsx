@@ -349,7 +349,9 @@ export default function LandingPage() {
                 <p className="font-semibold text-white">Privacy &amp; data retention</p>
                 <p className="leading-relaxed">
                   If you submit your own idea, the text is sent to third-party LLM
-                  providers (Groq, OpenRouter, Cloudflare, or Gemini). Do not enter
+                  providers (Groq, OpenRouter, Cloudflare, or Gemini) and screened by
+                  our guardrail service hosted on Hugging Face Spaces. Cloudflare
+                  Turnstile processes your IP address for bot protection. Do not enter
                   personal or confidential data. Guest accounts expire after 7 days and
                   are purged by a background job running every 6 hours — deleting ideas,
                   stage runs, LLM logs, and LangGraph checkpoints.
@@ -358,7 +360,11 @@ export default function LandingPage() {
                   Guardrail events (<span className="font-mono">guardrail_events</span>)
                   store only an HMAC-SHA256 hash, heuristic language tag, score, tau,
                   model variant, verdict, and latency — never the raw text. Sample runs
-                  are pre-computed and make no external LLM calls.
+                  are pre-computed and make no external LLM calls. Details:{" "}
+                  <Link href="/datenschutz" className="text-cyan-300 underline-offset-2 hover:underline">
+                    Datenschutzerklärung
+                  </Link>
+                  .
                 </p>
               </div>
             </div>
@@ -369,12 +375,12 @@ export default function LandingPage() {
         <footer className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800/80 pt-6 text-xs text-slate-500">
           <span>Idea-to-Venture Agent Pipeline</span>
           <div className="flex flex-wrap gap-4">
-            <a href={`${portfolio}/impressum`} className="hover:text-slate-300 transition-colors">
+            <Link href="/impressum" className="hover:text-slate-300 transition-colors">
               Impressum
-            </a>
-            <a href={`${portfolio}/privacy`} className="hover:text-slate-300 transition-colors">
-              Privacy
-            </a>
+            </Link>
+            <Link href="/datenschutz" className="hover:text-slate-300 transition-colors">
+              Datenschutz
+            </Link>
             <a href={portfolio} className="hover:text-slate-300 transition-colors">
               Portfolio
             </a>

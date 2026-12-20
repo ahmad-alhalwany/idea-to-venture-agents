@@ -43,6 +43,19 @@ def _pg_migrations_conn_string() -> str:
     return _to_psycopg_url(get_migrations_database_url())
 
 
+def validate_startup_config(cfg=None) -> None:
+    """Fail closed at startup if demo/live runs are enabled without Turnstile."""
+    s = cfg if cfg is not None else get_settings()
+    if (s.demo_mode or s.demo_runs_enabled) and not (
+        s.demo_turnstile_secret_key or ""
+    ).strip():
+        raise RuntimeError(
+            "Startup refused (fail-closed): DEMO_TURNSTILE_SECRET_KEY is required "
+            "when DEMO_MODE=true or DEMO_RUNS_ENABLED=true. "
+            "Set DEMO_TURNSTILE_SECRET_KEY or set DEMO_RUNS_ENABLED=false."
+        )
+
+
 # ── Lifespan (startup / shutdown) ────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,6 +68,7 @@ async def lifespan(app: FastAPI):
     2. AsyncPostgresSaver — يُنشئ جداول checkpoints تلقائياً
     3. evaluator_graph — مُهيَّأ مع PostgresSaver
     """
+    validate_startup_config()
     print("✅ Idea-to-Venture API starting up...")
 
     # LLM mode banner (never print API keys)

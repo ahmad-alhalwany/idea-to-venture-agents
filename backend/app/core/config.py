@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     langfuse_host: str = "http://localhost:3100"
 
     # ── Public demo ─────────────────────────────────────────
+    demo_mode: bool = False
     demo_runs_enabled: bool = True
     demo_guest_runs_per_day: int = 2
     demo_global_runs_per_day: int = 40
