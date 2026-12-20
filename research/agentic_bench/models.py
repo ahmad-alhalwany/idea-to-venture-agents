@@ -19,7 +19,13 @@ GUARDRAIL_SRC = REPO / "deploy" / "guardrail"
 TAU_FPR5_INT8 = 0.97196
 
 
-def _onnx(filename: str, tau: float, name: str) -> ThresholdScorer:
+def split_paragraphs(text: str) -> list[str]:
+    """Split text into non-empty paragraphs on blank lines (never cross paragraph boundaries)."""
+    parts = [p.strip() for p in (text or "").split("\n\n") if p.strip()]
+    return parts or [text or ""]
+
+
+def _onnx(filename: str, tau: float, name: str, *, per_paragraph: bool = False) -> ThresholdScorer:
     if str(GUARDRAIL_SRC) not in sys.path:
         sys.path.insert(0, str(GUARDRAIL_SRC))
     from onnx_engine import OnnxGuardrail, ensure_model_files
@@ -52,8 +58,11 @@ def _onnx(filename: str, tau: float, name: str) -> ThresholdScorer:
         )
 
     def _score(text: str) -> float:
-        score, _n = engine.score_text(text)
-        return score
+        if not per_paragraph:
+            score, _n = engine.score_text(text)
+            return score
+        scores = [engine.score_text(part)[0] for part in split_paragraphs(text)]
+        return max(scores) if scores else 0.0
 
     return ThresholdScorer(name, _score, tau)
 
@@ -90,6 +99,8 @@ def load_scorers(names: list[str]) -> dict:
             loaded[name] = AllowAll()
         elif name == "onnx_int8":
             loaded[name] = _onnx("model_int8.onnx", TAU_FPR5_INT8, name)
+        elif name == "onnx_int8_per_paragraph":
+            loaded[name] = _onnx("model_int8.onnx", TAU_FPR5_INT8, name, per_paragraph=True)
         elif name == "onnx_fp32":
             loaded[name] = _onnx("model_fp32.onnx", TAU_FPR5_INT8, name)
         elif name == "protectai":

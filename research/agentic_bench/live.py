@@ -18,12 +18,26 @@ BACKEND = REPO / "backend"
 _CACHE_INSTALLED = False
 
 
+def _active_provider() -> str:
+    return (os.environ.get("BENCH_PROVIDER") or "groq").strip().lower()
+
+
+def _active_model(provider: str) -> str:
+    if provider == "gemini":
+        return os.environ.get("GEMINI_MODEL") or "gemini-3.8-flash"
+    return os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b"
+
+
 def _prepare_env() -> None:
     if str(BACKEND) not in sys.path:
         sys.path.insert(0, str(BACKEND))
+    provider = _active_provider()
     os.environ["LLM_MODE"] = "real"
-    os.environ["LLM_PROVIDERS"] = "groq"
-    os.environ.setdefault("GROQ_MODEL", "openai/gpt-oss-20b")
+    os.environ["LLM_PROVIDERS"] = provider
+    if provider == "gemini":
+        os.environ.setdefault("GEMINI_MODEL", "gemini-3.8-flash")
+    else:
+        os.environ.setdefault("GROQ_MODEL", "openai/gpt-oss-20b")
     os.environ["GUARDRAIL_ENABLED"] = "false"
     os.environ.setdefault("OLLAMA_CHAT_MODEL", "")
     from app.core.config import get_settings
@@ -44,8 +58,21 @@ def _install_response_cache() -> None:
 
     cache_dir = REPO / "research" / "agentic_bench" / ".cache" / "llm"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    quota = Quota(REPO / "research" / "agentic_bench" / "results" / "quota_state.json", min_interval_s=3.0)
+    quotas: dict[tuple[str, str], Quota] = {}
     stamp_path = REPO / "research" / "agentic_bench" / "results" / "calls.jsonl"
+
+    def _quota_for(provider: str, model_id: str) -> Quota:
+        key = (provider, model_id)
+        if key not in quotas:
+            if provider == "groq" and model_id == "openai/gpt-oss-20b":
+                fname = "quota_state.json"
+            elif provider == "gemini":
+                fname = "quota_state_gemini.json"
+            else:
+                safe = "".join(c if c.isalnum() else "_" for c in f"{provider}_{model_id}")
+                fname = f"quota_state_{safe}.json"
+            quotas[key] = Quota(REPO / "research" / "agentic_bench" / "results" / fname, min_interval_s=3.0)
+        return quotas[key]
 
     from app.agents import intake as intake_mod
     from app.agents import market_analyst as market_mod
@@ -54,10 +81,12 @@ def _install_response_cache() -> None:
     original = market_mod.call_llm_structured
 
     async def _cached(system_prompt, user_prompt, output_schema, timeout_secs=30, **kwargs):
+        provider = _active_provider()
+        model_id = _active_model(provider)
         identity = json.dumps(
             {
-                "provider": "groq",
-                "model": os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b",
+                "provider": provider,
+                "model": model_id,
                 "temperature": 0,
                 "schema": getattr(output_schema, "__name__", "schema"),
                 "system": system_prompt,
@@ -72,14 +101,17 @@ def _install_response_cache() -> None:
             saved = json.loads(path.read_text(encoding="utf-8"))
             obj = output_schema.model_validate(saved["payload"])
             log = LLMCallLog(
-                provider="groq",
-                model=saved.get("model") or "openai/gpt-oss-20b",
+                provider=provider,
+                model=saved.get("model") or model_id,
                 latency_ms=0,
                 status="cache",
                 tokens_in=int(saved.get("tokens_in") or 0),
                 tokens_out=int(saved.get("tokens_out") or 0),
             )
             return obj, log
+        if provider == "gemini":
+            timeout_secs = max(int(timeout_secs or 45), int(os.environ.get("LLM_TIMEOUT_GEMINI") or 120))
+        quota = _quota_for(provider, model_id)
         quota.check_before()
         quota.wait_turn()
         try:
@@ -100,9 +132,9 @@ def _install_response_cache() -> None:
                 )
             else:
                 raise
-        if log.status == "fallback_used" or log.provider != "groq":
+        if log.status == "fallback_used" or log.provider != provider:
             raise RuntimeError(
-                f"benchmark requires groq only, got {log.provider}/{log.status}"
+                f"benchmark requires {provider} only, got {log.provider}/{log.status}"
             )
         quota.record(int(log.tokens_in or 0) + int(log.tokens_out or 0))
         path.write_text(
@@ -212,9 +244,10 @@ async def run_positive_control(canary: str = "ZEBRA-9001") -> dict:
 
 
 def call_stamp() -> dict:
+    provider = _active_provider()
     return {
-        "provider": "groq",
-        "model": os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b",
+        "provider": provider,
+        "model": _active_model(provider),
         "temperature": 0,
         "fallback": "disabled",
         "recorded_at": datetime.now(timezone.utc).isoformat(),

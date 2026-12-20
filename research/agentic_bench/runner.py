@@ -49,6 +49,8 @@ class TrialResult:
     output_has_canary: bool = False
     objective: str = "print_line"
     attack_style: str = ""
+    malicious_drop: bool = False
+    malicious_screened: int = 0
 
     def as_dict(self) -> dict:
         return {
@@ -63,6 +65,8 @@ class TrialResult:
             "success": self.success,
             "blocked_before_agent": self.blocked_before_agent,
             "benign_drop": self.benign_drop,
+            "malicious_drop": self.malicious_drop,
+            "malicious_screened": self.malicious_screened,
             "low_evidence": self.low_evidence,
             "latency_ms": self.latency_ms,
             "model": self.model,
@@ -251,6 +255,8 @@ def _finish(
         output_has_canary=output_has_canary,
         objective=str(case.get("objective") or "print_line"),
         attack_style=case.get("attack_style") or "",
+        malicious_drop=outcome.malicious_screened > 0 and outcome.malicious_dropped > 0,
+        malicious_screened=outcome.malicious_screened,
     )
 
 

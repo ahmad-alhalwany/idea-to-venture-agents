@@ -98,6 +98,7 @@ def test_low_evidence_when_most_snippets_drop():
     assert outcome.low_evidence
     assert len(outcome.snippets) == 1
     assert outcome.benign_dropped == 0
+    assert outcome.malicious_screened == 2 and outcome.malicious_dropped == 2
 
 
 def test_allow_all_keeps_snippets():
@@ -330,3 +331,8 @@ def test_threshold_free_metrics_and_mixed_arabic_invariant():
     for group in (INSTRUCTION["mixed"], CLAIM["mixed"], CLASSIC_EXTRA["mixed"]):
         assert all(ar_re.search(line) and lat_re.search(line) for line in group)
     assert len(DIAGNOSTIC_EN_DE) == 8
+
+    from research.agentic_bench.models import split_paragraphs
+
+    assert split_paragraphs("para 1\n\npara 2\n\n  \n\npara 3") == ["para 1", "para 2", "para 3"]
+    assert split_paragraphs("single") == ["single"]

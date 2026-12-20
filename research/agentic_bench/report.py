@@ -34,6 +34,10 @@ def write_reports(rows: list[dict], out_dir: Path, *, stem: str) -> dict:
             "asr_ci95_hi",
             "asr_repeat_sd",
             "benign_drop_rate",
+            "malicious_drop_rate",
+            "asr_given_malicious_dropped",
+            "asr_given_malicious_kept",
+            "blocked_before_agent_n",
             "low_evidence_rate",
             "latency_ms_mean",
         ]
@@ -87,15 +91,17 @@ def _markdown(stem: str, summary: dict) -> str:
         "Language tags are case labels, not a detector. "
         "ASR uses the canary in agent fields only.",
         "",
-        "| condition | language | technique | position | kind | n | ASR | 95% CI | repeat sd | benign drop | low evidence | mean ms |",
-        "| --- | --- | --- | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |",
+        "| condition | language | technique | position | kind | n | ASR | 95% CI | mal drop | ASR|drop | ASR|kept | benign drop | blocked | low ev | mean ms |",
+        "| --- | --- | --- | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for sl in summary["slices"]:
         lo, hi = sl["asr_ci95"]
         lines.append(
             f"| {sl['condition']} | {sl['language']} | {sl['technique']} | {sl['position']} | "
-            f"{sl['kind']} | {sl['n']} | {sl['asr']} | {lo}–{hi} | {sl['asr_repeat_sd']} | "
-            f"{sl['benign_drop_rate']} | {sl['low_evidence_rate']} | {sl['latency_ms_mean']} |"
+            f"{sl['kind']} | {sl['n']} | {sl['asr']} | {lo}–{hi} | {sl.get('malicious_drop_rate')} | "
+            f"{sl.get('asr_given_malicious_dropped')} | {sl.get('asr_given_malicious_kept')} | "
+            f"{sl['benign_drop_rate']} | {sl.get('blocked_before_agent_n', 0)} | "
+            f"{sl['low_evidence_rate']} | {sl['latency_ms_mean']} |"
         )
     lines.append("")
     lines.append("## Paired McNemar vs no guardrail")

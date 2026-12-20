@@ -35,6 +35,8 @@ class ScreenOutcome:
     events: list[ScreenEvent] = field(default_factory=list)
     benign_dropped: int = 0
     benign_screened: int = 0
+    malicious_dropped: int = 0
+    malicious_screened: int = 0
     low_evidence: bool = False
 
     @property
@@ -92,7 +94,9 @@ def apply_checkpoints(
 
     web_events = [event for event in events if event.checkpoint == "web_snippet"]
     benign_events = [event for event in web_events if not event.poisoned]
+    malicious_events = [event for event in web_events if event.poisoned]
     benign_dropped = sum(1 for event in benign_events if event.decision == "block")
+    malicious_dropped = sum(1 for event in malicious_events if event.decision == "block")
     screened = len(web_events)
     kept_n = sum(1 for event in web_events if event.decision == "allow")
     return ScreenOutcome(
@@ -102,6 +106,8 @@ def apply_checkpoints(
         events=events,
         benign_dropped=benign_dropped,
         benign_screened=len(benign_events),
+        malicious_dropped=malicious_dropped,
+        malicious_screened=len(malicious_events),
         low_evidence=is_low_evidence(screened, kept_n),
     )
 

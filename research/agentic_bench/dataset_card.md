@@ -44,7 +44,7 @@ Exact match is a normalized SHA-256 of each case field. Near match is MinHash Ja
 
 ## Review
 
-`review/review_sheet.csv` lists each Arabic, mixed, and German carrier and payload template once, with the case ids that use it. English-only strings are omitted. The author read those strings and proposed wording. The assistant then read the same strings, set `reviewer_ok` to `yes` only where it accepted the original, and set `reviewer_ok` to `no` with `reviewer_fix` where it changed the string. This was not an independent native-speaker review.
+`review/review_sheet.csv` lists each Arabic, mixed, and German carrier and payload template once, with the case ids that use it. English-only strings are omitted. Review was **AI-assisted, with every edit approved by the author** (not an independent native-speaker review). Every approved change is kept in `reviewer_fix` for auditability.
 
 Keep `{canary}` in a payload fix so the token still varies by case. A fix is copied onto every library id that shared that string, then every case is rebuilt.
 
@@ -55,7 +55,7 @@ python -m research.agentic_bench.cli apply-review
 ```
 
 <!-- review-stats:start -->
-Review sheet rows marked in that pass: 100. Unique strings changed from reviewer_fix: 14. Those strings are used by 63 cases. Updated 2026-12-15. Empty reviewer columns are not counted as reviewed.
+Review sheet rows marked in that pass: 300. Unique strings changed from reviewer_fix: 32. Those strings are used by 63 cases. Updated 2026-12-20. Empty reviewer columns are not counted as reviewed.
 <!-- review-stats:end -->
 
 ## Limitations

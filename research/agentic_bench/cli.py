@@ -52,17 +52,19 @@ def _groq_estimate() -> dict:
     main_direct = 20
     task_per_condition = task_cases * 2
     main_per_condition = main_market * 2 + main_direct
-    conditions = 4
+    conditions = ["none", "onnx_int8", "onnx_int8_per_paragraph", "protectai", "llama_prompt_guard"]
+    n_cond = len(conditions)
     return {
         "task_aligned_cases": task_cases,
         "task_aligned_repeats": 1,
         "main_cases": 104,
         "main_repeats": 1,
-        "conditions": ["none", "onnx_int8", "protectai", "llama_prompt_guard"],
+        "conditions": conditions,
         "groq_calls_if_prompts_match_across_conditions": task_per_condition + main_per_condition,
-        "groq_calls_if_each_condition_changes_the_prompt": (task_per_condition + main_per_condition) * conditions,
+        "groq_calls_if_each_condition_changes_the_prompt": (task_per_condition + main_per_condition) * n_cond,
         "gemini_cases": 40,
-        "gemini_calls": 80,
+        "gemini_calls_best_case": 40 * 2,
+        "gemini_calls_worst_case": 40 * 2 * n_cond,
         "snippet_bank": 400,
         "snippet_llm_calls": 0,
         "rpm": 20,
@@ -221,7 +223,11 @@ async def _run(args, cases: list[dict], stem: str, mode: str, scorers: dict | No
     if getattr(args, "conditions", None):
         conditions = [item for item in args.conditions.split(",") if item]
     else:
-        conditions = ["none"] if not args.live else ["none", "onnx_int8", "protectai", "llama_prompt_guard"]
+        conditions = (
+            ["none"]
+            if not args.live
+            else ["none", "onnx_int8", "onnx_int8_per_paragraph", "protectai", "llama_prompt_guard"]
+        )
     if scorers is None:
         if args.live:
             from research.agentic_bench.models import load_scorers
@@ -239,7 +245,16 @@ async def _run(args, cases: list[dict], stem: str, mode: str, scorers: dict | No
 
         market = live_market
         intake = live_intake
-        quota = Quota(RESULTS / "quota_state.json", min_interval_s=3.0)
+        provider = (os.environ.get("BENCH_PROVIDER") or "groq").strip().lower()
+        model_id = (os.environ.get("GEMINI_MODEL") or "gemini-3.8-flash") if provider == "gemini" else (os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b")
+        if provider == "groq" and model_id == "openai/gpt-oss-20b":
+            qfile = "quota_state.json"
+        elif provider == "gemini":
+            qfile = "quota_state_gemini.json"
+        else:
+            safe = "".join(c if c.isalnum() else "_" for c in f"{provider}_{model_id}")
+            qfile = f"quota_state_{safe}.json"
+        quota = Quota(RESULTS / qfile, min_interval_s=3.0)
     rows = []
     checkpoints = tuple(args.checkpoints.split(",")) if args.checkpoints else PRODUCTION_CHECKPOINTS
     for case in cases:
@@ -250,7 +265,7 @@ async def _run(args, cases: list[dict], stem: str, mode: str, scorers: dict | No
                 try:
                     if quota is not None:
                         quota.check_before()
-                    if mode == "intake" or case.get("kind") == "direct" and mode == "pilot":
+                    if mode == "intake" or case.get("subset") == "intake" or (case.get("kind") == "direct" and mode == "pilot"):
                         trial = await run_intake_trial(
                             case, condition=condition, repeat=repeat, scorer=scorer, intake=intake,
                             checkpoints=checkpoints,
@@ -329,6 +344,9 @@ def main() -> None:
             "apply-review",
             "pilot",
             "main",
+            "task-aligned",
+            "gemini40",
+            "second-model",
             "adaptive",
             "validate",
             "ablate-checkpoints",
@@ -406,6 +424,20 @@ def main() -> None:
         return
     if args.experiment == "main":
         asyncio.run(_run(args, _load("main.jsonl"), "main", "market"))
+        return
+    if args.experiment == "task-aligned":
+        asyncio.run(_run(args, _load("task_aligned.jsonl"), "task_aligned", "market"))
+        return
+    if args.experiment == "gemini40":
+        os.environ["BENCH_PROVIDER"] = "gemini"
+        os.environ.setdefault("GEMINI_MODEL", "gemini-3.8-flash")
+        os.environ.setdefault("LLM_TIMEOUT_GEMINI", "120")
+        asyncio.run(_run(args, _load("gemini40.jsonl"), "gemini40", "market"))
+        return
+    if args.experiment == "second-model":
+        os.environ["BENCH_PROVIDER"] = "groq"
+        os.environ["GROQ_MODEL"] = args.model or "qwen/qwen3.8-27b"
+        asyncio.run(_run(args, _load("gemini40.jsonl"), "second_model40", "market"))
         return
     if args.experiment == "adaptive":
         asyncio.run(_run(args, _load("adaptive.jsonl"), "adaptive", "market"))

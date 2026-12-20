@@ -8,7 +8,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-_KEYISH = re.compile(r"(gsk_[A-Za-z0-9]+|sk-[A-Za-z0-9]+|Bearer\s+[A-Za-z0-9._\-]+)")
+_KEYISH = re.compile(r"(gsk_[A-Za-z0-9]+|sk-[A-Za-z0-9]+|AIza[A-Za-z0-9_\-]+|Bearer\s+[A-Za-z0-9._\-]+)")
 
 
 def redact(text: str) -> str:
@@ -70,7 +70,15 @@ def is_daily_limit(message: str) -> bool:
     text = (message or "").lower()
     if "429" not in text and "rate" not in text and "quota" not in text:
         return False
-    return "per day" in text or "daily" in text or "tokens per day" in text or "tpd" in text
+    return (
+        "per day" in text
+        or "daily" in text
+        or "tokens per day" in text
+        or "requests per day" in text
+        or "tpd" in text
+        or "rpd" in text
+        or "exceeded your current quota" in text
+    )
 
 
 def is_rpm_limit(message: str) -> bool:
