@@ -63,27 +63,70 @@ function StageFailureBanner({
   );
 }
 
-function StageProgress({ current }: { current: string }) {
+function StageProgress({
+  current,
+  checkpoints,
+  activeStreamStage,
+}: {
+  current: string;
+  checkpoints?: Record<string, "allow" | "block" | "pending">;
+  activeStreamStage?: string | null;
+}) {
   const idx = STAGES.indexOf(current);
+  const cpEntries: Array<{ key: string; label: string }> = [
+    { key: "user_input", label: "user_input" },
+    { key: "web_snippet", label: "web_snippet" },
+    { key: "reviewer_comment", label: "reviewer_comment" },
+  ];
   return (
-    <div className="flex items-center gap-1">
-      {STAGES.map((stage, i) => {
-        const meta = STAGE_META[stage];
-        const isActive = stage === current;
-        const isDone = i < idx;
-        return (
-          <div key={stage} className="flex items-center gap-1">
-            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-all
-              ${isActive ? "bg-blue-600 text-white shadow-sm" : isDone ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-400"}`}>
-              {isDone && <CheckCircle className="w-3 h-3" />}
-              {meta.label}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {STAGES.map((stage, i) => {
+          const meta = STAGE_META[stage];
+          const isActive = stage === current;
+          const isStreaming = stage === activeStreamStage;
+          const isDone = i < idx;
+          return (
+            <div key={stage} className="flex items-center gap-1">
+              <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-all
+                ${isStreaming ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200" :
+                  isActive ? "bg-blue-600 text-white shadow-sm" :
+                  isDone ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-400"}`}>
+                {isStreaming ? <Loader2 className="w-3 h-3 animate-spin" /> : isDone ? <CheckCircle className="w-3 h-3" /> : null}
+                {meta.label}
+              </div>
+              {i < STAGES.length - 1 && (
+                <ChevronRight className="w-3 h-3 text-gray-300 flex-shrink-0 hidden sm:inline" />
+              )}
             </div>
-            {i < STAGES.length - 1 && (
-              <ChevronRight className="w-3 h-3 text-gray-300 flex-shrink-0" />
-            )}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+      {checkpoints && (
+        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+          <span className="text-gray-400 font-medium uppercase tracking-wide">Guardrail checkpoints:</span>
+          {cpEntries.map(({ key, label }) => {
+            const state = checkpoints[key] ?? "pending";
+            return (
+              <span
+                key={key}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono border ${
+                  state === "block"
+                    ? "bg-red-50 text-red-700 border-red-200"
+                    : state === "allow"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-gray-50 text-gray-500 border-gray-200"
+                }`}
+              >
+                {state === "block" ? "⛔" : state === "allow" ? "✓" : "·"} {label}
+                <span className="font-sans text-[10px] opacity-80">
+                  ({state === "block" ? "blocked" : state === "allow" ? "allowed" : "not run"})
+                </span>
+              </span>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -667,10 +710,16 @@ function MarketAnalysisPanel({
                   href={s.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-indigo-600 hover:underline font-medium"
+                  className="text-indigo-600 hover:underline font-medium break-all"
                 >
                   {s.title || s.url}
                 </a>
+                <span
+                  className="ml-1.5 inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 border border-amber-200"
+                  title="URL came from an unverified web search snippet"
+                >
+                  unverified
+                </span>
                 {s.snippet && (
                   <p className="mt-0.5 text-gray-500 pl-4 line-clamp-2">{s.snippet}</p>
                 )}
@@ -1164,9 +1213,17 @@ function EvidencePanel({ ideaId }: { ideaId: string }) {
               <li key={f.id} className="text-xs text-gray-700">
                 {f.claim}
                 {f.source_url && (
-                  <a href={f.source_url} target="_blank" rel="noreferrer" className="ml-1 text-indigo-600 underline">
-                    source
-                  </a>
+                  <>
+                    <a href={f.source_url} target="_blank" rel="noreferrer" className="ml-1 text-indigo-600 underline">
+                      source
+                    </a>
+                    <span
+                      className="ml-1 inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 border border-amber-200"
+                      title="URL came from an unverified web search snippet"
+                    >
+                      unverified
+                    </span>
+                  </>
                 )}
               </li>
             ))}
@@ -1595,6 +1652,47 @@ function IdeaDetailContent() {
     queryFn: getDemoStatus,
   });
 
+  const anyStreaming =
+    intakeStream.isStreaming ||
+    stream.isStreaming ||
+    marketStream.isStreaming ||
+    businessStream.isStreaming ||
+    criticStream.isStreaming;
+
+  const { data: hoodData } = useQuery({
+    queryKey: ["under-the-hood", id],
+    queryFn: () => getUnderTheHood(id),
+    enabled: !!user && !!id,
+    refetchInterval: anyStreaming ? 3000 : false,
+  });
+
+  const activeStreamStage = intakeStream.isStreaming
+    ? "intake"
+    : stream.isStreaming
+      ? "evaluation"
+      : marketStream.isStreaming
+        ? "market_analysis"
+        : businessStream.isStreaming
+          ? "business_case"
+          : criticStream.isStreaming
+            ? "critic"
+            : null;
+
+  const checkpointStates: Record<string, "allow" | "block" | "pending"> = {
+    user_input: "pending",
+    web_snippet: "pending",
+    reviewer_comment: "pending",
+  };
+  for (const ev of hoodData?.guardrail_events ?? []) {
+    if (ev.checkpoint in checkpointStates) {
+      if (ev.decision !== "allow") {
+        checkpointStates[ev.checkpoint] = "block";
+      } else if (checkpointStates[ev.checkpoint] !== "block") {
+        checkpointStates[ev.checkpoint] = "allow";
+      }
+    }
+  }
+
   const { data: approvalHistory } = useQuery({
     queryKey: ["idea-approvals", id],
     queryFn: () => getIdeaApprovals(id),
@@ -1747,7 +1845,11 @@ function IdeaDetailContent() {
 
           {/* Stage Progress */}
           <div className="overflow-x-auto pb-1">
-            <StageProgress current={idea.current_stage} />
+            <StageProgress
+              current={idea.current_stage}
+              checkpoints={checkpointStates}
+              activeStreamStage={activeStreamStage}
+            />
           </div>
 
           {staleSet.size > 0 && (

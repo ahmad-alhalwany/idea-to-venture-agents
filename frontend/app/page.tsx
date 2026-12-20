@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Github, Shield } from "lucide-react";
+import { ArrowRight, Code2, Shield } from "lucide-react";
 import { getDemoStatus } from "@/lib/api";
 
 const FALLBACK_VIDEO =
@@ -34,13 +34,16 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[#0b1220] text-slate-100">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(56,189,248,0.18),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(16,185,129,0.12),_transparent_40%)]" />
 
-      <header className="relative z-10 mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
+      <header className="relative z-10 mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-5">
         <span className="text-sm font-semibold tracking-wide text-cyan-300">
           Idea-to-Venture
         </span>
-        <nav className="flex items-center gap-4 text-xs text-slate-400">
+        <nav className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
           <Link href="/examples" className="hover:text-white">
             Examples
+          </Link>
+          <Link href="/ideas/new" className="hover:text-white">
+            Try live
           </Link>
           <Link href="/login" className="hover:text-white">
             Login
@@ -55,29 +58,37 @@ export default function LandingPage() {
         <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-cyan-400/90">
           Live multi-agent demo
         </p>
-        <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight text-white sm:text-5xl">
+        <h1 className="max-w-3xl text-3xl font-semibold leading-tight tracking-tight text-white sm:text-5xl">
           Idea-to-Venture
         </h1>
-        <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-          Employee ideas through Intake → Evaluation → Market → Business Case → Critic,
-          with a human approval gate between every stage — permissions, evals, and
-          operations included.
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-lg">
+          A multi-agent pipeline that takes an employee idea through Intake → Evaluation →
+          Market Analysis → Business Case → Critic with a mandatory human approval gate
+          between every stage — built to demonstrate permissions (PostgreSQL RLS),
+          structured evals, cost/failure operations, and prompt-injection screening at zero
+          cloud LLM cost.
         </p>
 
-        <div className="mt-8 flex flex-wrap gap-3">
+        <div className="mt-7 flex flex-wrap gap-3">
           <Link
-            href="/examples"
+            href="/ideas/new"
             className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
           >
-            Try it <ArrowRight className="h-4 w-4" />
+            Try live / test injection <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/examples"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-600 px-5 py-2.5 text-sm text-slate-200 hover:border-slate-400"
+          >
+            Browse examples (0 LLM)
           </Link>
           <a
-            href={caseStudy}
+            href={researchPdf}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-600 px-5 py-2.5 text-sm text-slate-200 hover:border-slate-400"
           >
-            Case study
+            Research summary
           </a>
           <a
             href={github}
@@ -85,7 +96,7 @@ export default function LandingPage() {
             rel="noreferrer"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-600 px-5 py-2.5 text-sm text-slate-200 hover:border-slate-400"
           >
-            <Github className="h-4 w-4" /> GitHub
+            <Code2 className="h-4 w-4" /> GitHub
           </a>
         </div>
 
@@ -123,7 +134,7 @@ export default function LandingPage() {
   Postgres (RLS + audit hash chain)  Redis (2 runs/day)
                 ↓
   Guardrail /screen — binary SAFE/UNSAFE (v2_xlmr_base INT8)
-  windows 256/128 max · tau_fpr5_int8=0.97196 · fail-closed`}
+  per-paragraph web_snippet screening · tau_fpr5_int8=0.97196 · fail-closed`}
           </pre>
         </section>
 
@@ -131,13 +142,25 @@ export default function LandingPage() {
           <div className="flex items-start gap-3">
             <Shield className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <div className="text-sm text-slate-300">
-              <p className="font-medium text-slate-100">Research</p>
+              <p className="font-medium text-slate-100">Research &amp; honest limits</p>
               <p className="mt-1 leading-relaxed">
                 What runs live is a binary SAFE/UNSAFE prompt-injection classifier
                 (ONNX INT8, <span className="font-mono">v2_xlmr_base</span>,{" "}
-                <span className="font-mono">tau_fpr5</span> recalibrated for INT8
-                at 0.97196). It does not detect PII and it does not assign
-                sub-categories. Code:{" "}
+                <span className="font-mono">tau_fpr5 = 0.97196</span>), screening{" "}
+                <span className="font-mono">user_input</span>,{" "}
+                <span className="font-mono">web_snippet</span> (per-paragraph to prevent
+                cross-paragraph false positives on German/Arabic pages), and{" "}
+                <span className="font-mono">reviewer_comment</span>.
+              </p>
+              <p className="mt-2 leading-relaxed text-amber-200/90">
+                <strong>Known limits:</strong> Strong on classic override injections, but
+                under-calibrated for subtle task-aligned instructions and blind to false
+                factual claims (e.g. fabricated competitor claims). Does not detect PII or
+                assign sub-categories. Search-snippet URLs are marked{" "}
+                <span className="font-mono">unverified</span>.
+              </p>
+              <p className="mt-2 leading-relaxed">
+                Code:{" "}
                 <a
                   href={guardrailRepo}
                   target="_blank"
@@ -146,21 +169,16 @@ export default function LandingPage() {
                 >
                   eu-guardrail-slm
                 </a>
-                . Weights:{" "}
+                {" · "}Weights:{" "}
                 <a
                   href="https://huggingface.co/ahmadahmad123a123a/eu-guardrail-slm-onnx"
                   target="_blank"
                   rel="noreferrer"
                   className="text-cyan-300 underline-offset-2 hover:underline"
                 >
-                  Hugging Face model repo
+                  Hugging Face ONNX repo
                 </a>
-                . Screens user ideas, web snippets, and reviewer comments.
-              </p>
-              {demo?.guardrail_status === "warming_up" && (
-                <p className="mt-3 text-amber-200/90">{demo.guardrail_message}</p>
-              )}
-              <p className="mt-3">
+                {" · "}
                 <a
                   href={researchPdf}
                   target="_blank"
@@ -170,6 +188,9 @@ export default function LandingPage() {
                   Research summary (PDF)
                 </a>
               </p>
+              {demo?.guardrail_status === "warming_up" && (
+                <p className="mt-3 text-amber-200/90">{demo.guardrail_message}</p>
+              )}
             </div>
           </div>
         </section>

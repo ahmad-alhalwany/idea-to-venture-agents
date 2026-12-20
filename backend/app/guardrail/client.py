@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass
@@ -42,6 +43,13 @@ class ScreenResult:
 
 
 TEXT_HASH_SCHEME = "hmac-sha256"
+_BLANK_LINE_RE = re.compile(r"\r?\n\s*\r?\n")
+
+
+def split_paragraphs(text: str) -> list[str]:
+    """Split text on blank lines so screening windows never cross paragraph boundaries."""
+    parts = [p.strip() for p in _BLANK_LINE_RE.split(text or "") if p.strip()]
+    return parts or [text or ""]
 
 
 def _hash_text(text: str) -> str:
@@ -239,6 +247,7 @@ async def screen_text(
     db: AsyncSession | None = None,
     language_hint: str | None = None,
     use_sliding_window: bool = False,
+    per_paragraph: bool = False,
     raise_on_block: bool = True,
 ) -> ScreenResult:
     settings = get_settings()
@@ -256,7 +265,12 @@ async def screen_text(
         )
         return result
 
-    windows = sliding_windows(text) if use_sliding_window else [text or ""]
+    if per_paragraph:
+        windows = split_paragraphs(text)
+    elif use_sliding_window:
+        windows = sliding_windows(text)
+    else:
+        windows = [text or ""]
     if not windows:
         windows = [""]
 
@@ -264,13 +278,23 @@ async def screen_text(
     parts: list[ScreenResult] = []
     try:
         for w in windows:
-            parts.append(
-                await _post_screen(
-                    text=w,
-                    checkpoint=checkpoint,
-                    language_hint=language_hint,
-                )
+            part = await _post_screen(
+                text=w,
+                checkpoint=checkpoint,
+                language_hint=language_hint,
             )
+            # Enforce configured tau_fpr5 consistently when a score is returned
+            if part.score is not None and part.score >= settings.guardrail_tau_fpr5 and part.decision != "block":
+                part = ScreenResult(
+                    decision="block",
+                    categories=["prompt_injection"],
+                    score=part.score,
+                    latency_ms=part.latency_ms,
+                    text_hash=part.text_hash,
+                    redacted_text=None,
+                    windows_checked=part.windows_checked,
+                )
+            parts.append(part)
         latency_ms = int((time.perf_counter() - started) * 1000)
         result = _merge_results(parts, text_hash, latency_ms)
     except Exception as exc:
@@ -308,11 +332,13 @@ async def screen_text(
     await _record(db, result, checkpoint, idea_id, stage_run_id, text, language_hint)
 
     if result.decision == "block" and raise_on_block:
+        score_str = f"{result.score:.4f}" if result.score is not None else "n/a"
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 "Input blocked by safety guardrail (prompt-injection). "
-                "Try rephrasing."
+                f"score={score_str}, tau={settings.guardrail_tau_fpr5}, "
+                f"model={settings.guardrail_model_variant} INT8. Try rephrasing."
             ),
         )
     return result
@@ -337,6 +363,7 @@ async def filter_safe_snippets(
             stage_run_id=stage_run_id,
             raise_on_block=False,
             use_sliding_window=False,
+            per_paragraph=True,
         )
         if result.decision != "block":
             kept.append((url, snippet))
