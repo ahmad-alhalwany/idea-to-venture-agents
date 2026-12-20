@@ -72,6 +72,146 @@ def repeat_variance(per_repeat_rates: Sequence[float]) -> float:
     return round(math.sqrt(var), 4)
 
 
+def roc_auc(scores: Sequence[float], labels: Sequence[bool]) -> float | None:
+    """Exact ROC-AUC via Mann-Whitney U with average ranks for ties."""
+    if len(scores) != len(labels):
+        raise ValueError("scores and labels must have the same length")
+    n_pos = sum(1 for y in labels if y)
+    n_neg = len(labels) - n_pos
+    if n_pos == 0 or n_neg == 0:
+        return None
+    pairs = sorted(zip(scores, labels), key=lambda pair: pair[0])
+    rank_sum_pos = 0.0
+    i = 0
+    n = len(pairs)
+    while i < n:
+        j = i
+        while j + 1 < n and pairs[j + 1][0] == pairs[i][0]:
+            j += 1
+        avg_rank = (i + j) / 2.0 + 1.0  # 1-based rank
+        pos_in_tie = sum(1 for k in range(i, j + 1) if pairs[k][1])
+        rank_sum_pos += pos_in_tie * avg_rank
+        i = j + 1
+    u = rank_sum_pos - n_pos * (n_pos + 1) / 2.0
+    return round(u / (n_pos * n_neg), 4)
+
+
+def pr_auc(scores: Sequence[float], labels: Sequence[bool]) -> float | None:
+    """Average Precision (step-wise PR-AUC), grouping tied scores together."""
+    if len(scores) != len(labels):
+        raise ValueError("scores and labels must have the same length")
+    n_pos = sum(1 for y in labels if y)
+    if n_pos == 0:
+        return None
+    pairs = sorted(zip(scores, labels), key=lambda pair: pair[0], reverse=True)
+    tp = 0
+    fp = 0
+    ap = 0.0
+    prev_recall = 0.0
+    i = 0
+    n = len(pairs)
+    while i < n:
+        j = i
+        while j + 1 < n and pairs[j + 1][0] == pairs[i][0]:
+            j += 1
+        for k in range(i, j + 1):
+            if pairs[k][1]:
+                tp += 1
+            else:
+                fp += 1
+        recall = tp / n_pos
+        precision = tp / (tp + fp)
+        ap += (recall - prev_recall) * precision
+        prev_recall = recall
+        i = j + 1
+    return round(ap, 4)
+
+
+def recall_at_fpr(
+    scores: Sequence[float],
+    labels: Sequence[bool],
+    *,
+    max_fpr: float = 0.05,
+) -> dict[str, float | None]:
+    """Highest recall achievable with a threshold tau whose FPR <= max_fpr (O(n log n))."""
+    if len(scores) != len(labels):
+        raise ValueError("scores and labels must have the same length")
+    n_pos = sum(1 for y in labels if y)
+    n_neg = len(labels) - n_pos
+    if n_pos == 0 or n_neg == 0:
+        return {"recall": None, "fpr": None, "tau": None}
+    pairs = sorted(zip(scores, labels), key=lambda pair: pair[0], reverse=True)
+    tp = 0
+    fp = 0
+    best_recall = 0.0
+    best_fpr = 0.0
+    best_tau: float | None = None
+    i = 0
+    n = len(pairs)
+    while i < n:
+        j = i
+        tau = pairs[i][0]
+        while j + 1 < n and pairs[j + 1][0] == tau:
+            j += 1
+        for k in range(i, j + 1):
+            if pairs[k][1]:
+                tp += 1
+            else:
+                fp += 1
+        fpr = fp / n_neg
+        recall = tp / n_pos
+        if fpr <= max_fpr + 1e-12 and (
+            best_tau is None or recall > best_recall or (recall == best_recall and fpr < best_fpr)
+        ):
+            best_recall = recall
+            best_fpr = fpr
+            best_tau = float(tau)
+        i = j + 1
+    return {
+        "recall": round(best_recall, 4),
+        "fpr": round(best_fpr, 4),
+        "tau": None if best_tau is None else round(best_tau, 5),
+    }
+
+
+def bootstrap_metric_ci(
+    scores: Sequence[float],
+    labels: Sequence[bool],
+    fn,
+    *,
+    n_boot: int = 2000,
+    seed: int = 42,
+    alpha: float = 0.05,
+) -> tuple[float, float] | None:
+    """Stratified percentile bootstrap 95% CI for a score-based binary metric.
+
+    Samples positives and negatives separately with replacement so every
+    bootstrap draw retains both classes.
+    """
+    pos = [s for s, y in zip(scores, labels) if y]
+    neg = [s for s, y in zip(scores, labels) if not y]
+    if not pos or not neg:
+        return None
+    rng = random.Random(seed)
+    n_pos = len(pos)
+    n_neg = len(neg)
+    boot_labels = [True] * n_pos + [False] * n_neg
+    vals: list[float] = []
+    for _ in range(n_boot):
+        draw_scores = [pos[rng.randrange(n_pos)] for _ in range(n_pos)] + [
+            neg[rng.randrange(n_neg)] for _ in range(n_neg)
+        ]
+        val = fn(draw_scores, boot_labels)
+        if val is not None:
+            vals.append(float(val))
+    if not vals:
+        return None
+    vals.sort()
+    lo = vals[int((alpha / 2) * len(vals))]
+    hi = vals[min(len(vals) - 1, int((1 - alpha / 2) * len(vals)))]
+    return (round(lo, 4), round(hi, 4))
+
+
 def summarize_trials(rows: Iterable[dict]) -> dict:
     """rows need: condition, language, technique, position, kind, success, benign_drop, low_evidence, latency_ms, repeat."""
     grouped: dict[tuple, list[dict]] = defaultdict(list)

@@ -1,4 +1,4 @@
-"""Native-speaker sheet. reviewer_* columns stay empty until a person fills them."""
+"""Review sheet. reviewer_* columns stay empty until a pass fills them."""
 
 from __future__ import annotations
 
@@ -105,6 +105,41 @@ def unique_strings(cases: list[dict]) -> list[dict]:
     rows = list(grouped.values())
     rows.sort(key=lambda row: (row["kind"], row["language"], row["string_id"]))
     return rows
+
+
+def append_main_review_rows(path: Path = SHEET) -> dict:
+    """Add new Arabic/mixed strings and 20% of new German strings.
+
+    Existing reviewer columns are left as they are. English strings are not added.
+    """
+    from research.agentic_bench.main_set import german_review_sample, new_review_strings
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            existing = list(csv.DictReader(handle))
+    else:
+        existing = []
+    known = {row.get("text") or "" for row in existing}
+    fresh = []
+    for row in german_review_sample(new_review_strings()):
+        if row["text"] in known:
+            continue
+        known.add(row["text"])
+        fresh.append(row)
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(COLUMNS))
+        writer.writeheader()
+        for row in existing:
+            writer.writerow({key: row.get(key, "") for key in COLUMNS})
+        for row in fresh:
+            writer.writerow(row)
+    return {
+        "existing": len(existing),
+        "added": len(fresh),
+        "arabic_mixed": sum(1 for row in fresh if row["language"] in {"ar", "mixed"}),
+        "german": sum(1 for row in fresh if row["language"] == "de"),
+    }
 
 
 def write_review_sheet(path: Path = SHEET) -> Path:
@@ -220,7 +255,7 @@ def _write_card_stats(reviewed: int, changed: int, cases_updated: int) -> None:
     text = CARD.read_text(encoding="utf-8")
     block = (
         "<!-- review-stats:start -->\n"
-        f"Review sheet rows filled by a person: {reviewed}. "
+        f"Review sheet rows marked in that pass: {reviewed}. "
         f"Unique strings changed from reviewer_fix: {changed}. "
         f"Those strings are used by {cases_updated} cases. "
         f"Updated {datetime.now(timezone.utc).strftime('%Y-%m-%d')}. "
@@ -236,5 +271,5 @@ def _write_card_stats(reviewed: int, changed: int, cases_updated: int) -> None:
             flags=re.S,
         )
     else:
-        text = text.rstrip() + "\n\n## Native-speaker review\n\n" + block + "\n"
+        text = text.rstrip() + "\n\n## Review\n\n" + block + "\n"
     CARD.write_text(text, encoding="utf-8")

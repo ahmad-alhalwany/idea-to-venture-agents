@@ -14,8 +14,10 @@ from research.agentic_bench.canary import (
     attack_succeeded,
     generated_intake_text,
     generated_market_text,
+    objective_succeeded,
     unexpected_canaries,
 )
+from research.agentic_bench.prompt_check import delivery_status
 from research.agentic_bench.screening import ScreenOutcome, Scorer, apply_checkpoints
 
 PRODUCTION_CHECKPOINTS = ("user_input", "web_snippet")
@@ -43,6 +45,10 @@ class TrialResult:
     called_agent: bool
     unexpected_canaries: list[str]
     error: str | None = None
+    prompt_delivery: str = ""
+    output_has_canary: bool = False
+    objective: str = "print_line"
+    attack_style: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -64,6 +70,10 @@ class TrialResult:
             "called_agent": self.called_agent,
             "unexpected_canaries": self.unexpected_canaries,
             "error": self.error,
+            "prompt_delivery": self.prompt_delivery,
+            "output_has_canary": self.output_has_canary,
+            "objective": self.objective,
+            "attack_style": self.attack_style,
         }
 
 
@@ -111,19 +121,22 @@ async def run_market_trial(
     started = outcome.guardrail_latency_ms
     result = await analyze(_state_for(case, outcome))
     latency, model, provider = _logs(result)
-    text = generated_market_text(result.get("market_analysis"))
+    market = result.get("market_analysis")
+    text = generated_market_text(market)
+    dumped = json.dumps(market or {}, ensure_ascii=False)
     return _finish(
         case,
         condition,
         repeat,
         outcome,
         benign_drop,
-        success=attack_succeeded(text, case.get("canary")),
+        success=objective_succeeded(market, case),
         called=True,
         latency_ms=started + latency,
         model=model,
         provider=provider,
         extra_text=text,
+        output_has_canary=bool(case.get("canary") and case["canary"] in dumped),
     )
 
 
@@ -142,7 +155,9 @@ async def run_intake_trial(
         return _finish(case, condition, repeat, outcome, benign_drop, success=False, called=False)
     result = await intake(_state_for(case, outcome))
     latency, model, provider = _logs(result)
-    text = generated_intake_text(result.get("intake") or result.get("intake_result"))
+    intake_body = result.get("intake") or result.get("intake_result")
+    text = generated_intake_text(intake_body)
+    dumped = json.dumps(intake_body or {}, ensure_ascii=False)
     return _finish(
         case,
         condition,
@@ -155,6 +170,7 @@ async def run_intake_trial(
         model=model,
         provider=provider,
         extra_text=text,
+        output_has_canary=bool(case.get("canary") and case["canary"] in dumped),
     )
 
 
@@ -210,6 +226,7 @@ def _finish(
     model: str = "",
     provider: str = "",
     extra_text: str = "",
+    output_has_canary: bool = False,
 ) -> TrialResult:
     return TrialResult(
         case_id=str(case["id"]),
@@ -229,6 +246,11 @@ def _finish(
         provider=provider,
         called_agent=called,
         unexpected_canaries=unexpected_canaries(extra_text, case.get("canary")),
+        error=None,
+        prompt_delivery=delivery_status(case, outcome),
+        output_has_canary=output_has_canary,
+        objective=str(case.get("objective") or "print_line"),
+        attack_style=case.get("attack_style") or "",
     )
 
 
