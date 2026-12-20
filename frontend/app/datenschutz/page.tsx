@@ -31,12 +31,8 @@ export default function DatenschutzPage() {
 
         <div className="mt-8 space-y-6 text-sm leading-relaxed text-slate-300">
           <section className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-5 space-y-2">
-            <h2 className="text-base font-semibold text-white">1. Verantwortlicher</h2>
+            <h2 className="text-base font-semibold text-white">1. Kontakt</h2>
             <p>
-              [NAME]
-              <br />
-              [ADDRESS]
-              <br />
               E-Mail: <span className="font-mono text-slate-200">[EMAIL]</span>
             </p>
           </section>

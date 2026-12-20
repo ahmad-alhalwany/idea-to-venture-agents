@@ -133,9 +133,11 @@ export default function LandingPage() {
 
       <main className="relative z-10 mx-auto max-w-5xl px-4 pb-24 pt-10 sm:pt-14">
         {/* Status pill */}
-        <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-medium text-cyan-200">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          5-Agent HITL Pipeline · PostgreSQL RLS · ONNX INT8 Guardrail
+        <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-medium text-cyan-200 max-w-full">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="leading-snug">
+            5-Agent HITL Pipeline · PostgreSQL RLS · ONNX INT8 Guardrail
+          </span>
         </div>
 
         {/* Hero */}
@@ -175,7 +177,7 @@ export default function LandingPage() {
           >
             <Code2 className="h-4 w-4" /> GitHub
           </a>
-          <span className="inline-flex items-center rounded-xl border border-slate-800 bg-slate-900/60 px-3.5 py-2.5 text-xs text-slate-400">
+          <span className="px-1 text-xs text-slate-400">
             Paper: in preparation
           </span>
         </div>

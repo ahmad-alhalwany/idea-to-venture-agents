@@ -37,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // attributes onto <html> before React hydrates — not an app bug.
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <body
-        className="font-sans antialiased bg-slate-50 text-slate-900 min-h-screen flex flex-col selection:bg-cyan-500/20 selection:text-cyan-950"
+        className="font-sans antialiased bg-[#070c17] text-slate-100 min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-100"
         suppressHydrationWarning
       >
         <Providers>
@@ -46,9 +46,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 text-xs">
               <span>Idea-to-Venture Agent Pipeline</span>
               <nav aria-label="Rechtliches und Links" className="flex flex-wrap gap-4">
-                <Link href="/impressum" className="hover:text-slate-200 transition-colors">
-                  Impressum
-                </Link>
                 <Link href="/datenschutz" className="hover:text-slate-200 transition-colors">
                   Datenschutz
                 </Link>

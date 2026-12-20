@@ -37,8 +37,8 @@ export function AppHeader({ maxWidth = "4xl" }: AppHeaderProps) {
         href={href}
         className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
           active
-            ? "bg-slate-900 text-white"
-            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            ? "bg-slate-800 text-white border border-slate-700/80"
+            : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
         }`}
       >
         {label}
@@ -47,26 +47,26 @@ export function AppHeader({ maxWidth = "4xl" }: AppHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
+    <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#070c17]/85 backdrop-blur-md">
       <div
         className={`${WIDTH_CLASS[maxWidth]} mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-3`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <Link href="/" className="flex items-center gap-2 group shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-slate-900 to-cyan-700 flex items-center justify-center shadow-sm group-hover:scale-[1.03] transition-transform">
-              <Lightbulb className="w-4 h-4 text-cyan-300" />
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-emerald-400 flex items-center justify-center shadow-sm shadow-cyan-500/20 group-hover:scale-[1.03] transition-transform">
+              <Lightbulb className="w-4 h-4 text-slate-950" />
             </div>
-            <span className="font-semibold tracking-tight text-slate-900 text-sm">
+            <span className="font-semibold tracking-tight text-white text-sm">
               Idea-to-Venture
             </span>
           </Link>
 
           {demo?.guardrail_status && demo.guardrail_status !== "disabled" && (
             <span
-              className={`hidden md:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium border ${
+              className={`hidden md:inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
                 demo.guardrail_status === "ready"
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : "bg-amber-50 text-amber-800 border-amber-200"
+                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
+                  : "bg-amber-500/10 text-amber-300 border-amber-500/30"
               }`}
               title={demo.guardrail_message || "ONNX INT8 prompt-injection guardrail"}
             >
@@ -81,10 +81,10 @@ export function AppHeader({ maxWidth = "4xl" }: AppHeaderProps) {
           {user && !user.is_guest && navLink("/ideas", "My Ideas")}
           <Link
             href="/ideas/new"
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
               pathname === "/ideas/new"
-                ? "bg-cyan-600 text-white shadow-sm"
-                : "bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-100"
+                ? "bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-sm"
+                : "bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/20"
             }`}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -92,17 +92,17 @@ export function AppHeader({ maxWidth = "4xl" }: AppHeaderProps) {
           </Link>
 
           {user ? (
-            <div className="flex items-center gap-1.5 pl-1.5 ml-1 border-l border-slate-200">
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-600">
+            <div className="flex items-center gap-1.5 pl-1.5 ml-1 border-l border-slate-800">
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-300">
                 <span className="max-w-[110px] truncate">{user.is_guest ? "Guest" : user.full_name}</span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                <span className="rounded-full bg-slate-800 border border-slate-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
                   {user.is_guest ? "guest" : user.role}
                 </span>
               </span>
               {user.is_guest ? (
                 <Link
                   href="/login"
-                  className="rounded-lg px-2 py-1.5 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                  className="rounded-lg px-2 py-1.5 text-xs text-slate-400 hover:bg-slate-800/70 hover:text-white"
                 >
                   Sign in
                 </Link>
@@ -115,7 +115,7 @@ export function AppHeader({ maxWidth = "4xl" }: AppHeaderProps) {
                   }}
                   title="Sign out"
                   aria-label="Sign out"
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
+                  className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800/70 transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>

@@ -1734,7 +1734,7 @@ function IdeaDetailContent() {
   };
 
   if (isLoading) return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#070c17] text-slate-100 dark-surface">
       <AppHeader maxWidth="4xl" />
       <div className="max-w-4xl mx-auto px-4 py-8 space-y-4">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-6 animate-pulse space-y-4">
@@ -1751,7 +1751,7 @@ function IdeaDetailContent() {
   );
 
   if (!idea) return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#070c17] text-slate-100 dark-surface">
       <AppHeader maxWidth="4xl" />
       <div className="max-w-4xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
         Idea not found.{" "}
@@ -1845,7 +1845,7 @@ function IdeaDetailContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#070c17] text-slate-100 dark-surface">
       <AppHeader maxWidth="4xl" />
 
       <main className="max-w-4xl mx-auto px-4 py-6 sm:py-8 space-y-6">
@@ -2274,7 +2274,7 @@ export default function IdeaDetailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center">
+        <div className="min-h-screen bg-[#070c17] flex items-center justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
         </div>
       }

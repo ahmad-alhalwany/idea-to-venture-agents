@@ -1,12 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const LEGAL_FILES = [
-  "app/impressum/page.tsx",
-  "app/datenschutz/page.tsx",
-];
-
-const PLACEHOLDERS = ["[NAME]", "[ADDRESS]", "[EMAIL]"];
+const LEGAL_FILES = ["app/datenschutz/page.tsx"];
+const PLACEHOLDERS = ["[EMAIL]"];
 
 if (process.env.ALLOW_LEGAL_PLACEHOLDERS === "1") {
   console.warn(
@@ -28,13 +24,13 @@ for (const relPath of LEGAL_FILES) {
 
 if (findings.length > 0) {
   console.error(
-    "ERROR: Production build blocked — unfilled legal placeholders remain:"
+    "ERROR: Production build blocked — unfilled legal placeholder remains:"
   );
   for (const { relPath, found } of findings) {
     console.error(`  - ${relPath}: ${found.join(", ")}`);
   }
   console.error(
-    "Replace [NAME], [ADDRESS], and [EMAIL] in the legal pages before building for production."
+    "Replace [EMAIL] in app/datenschutz/page.tsx before building for production."
   );
   process.exit(1);
 }

@@ -14,6 +14,7 @@ type TurnstileApi = {
     el: HTMLElement,
     opts: {
       sitekey: string;
+      theme?: "light" | "dark" | "auto";
       callback: (token: string) => void;
       "expired-callback": () => void;
       "error-callback": () => void;
@@ -173,6 +174,7 @@ function TurnstileWidget({
       }
       widgetId.current = window.turnstile.render(host.current, {
         sitekey: siteKey,
+        theme: "dark",
         callback: (token) => onToken(token),
         "expired-callback": () => onToken(""),
         "error-callback": () => onToken(""),
@@ -244,7 +246,11 @@ export default function NewIdeaPage() {
     },
   });
 
-  const siteKey = (demo?.turnstile_site_key ?? "").trim();
+  const siteKey = (
+    demo?.turnstile_site_key ||
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
+    ""
+  ).trim();
 
   const applyPreset = (preset: ExamplePreset) => {
     setTitle(preset.title);
@@ -277,52 +283,52 @@ export default function NewIdeaPage() {
   const charPct = Math.min(100, Math.round((charCount / maxChars) * 100));
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#070c17] text-slate-100">
       <AppHeader maxWidth="2xl" />
 
       <main className="max-w-2xl mx-auto px-4 py-6 sm:py-8 space-y-5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-900 to-cyan-700 flex items-center justify-center shrink-0 shadow-sm">
-            <Lightbulb className="w-5 h-5 text-cyan-300" />
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-400 flex items-center justify-center shrink-0 shadow-sm shadow-cyan-500/20">
+            <Lightbulb className="w-5 h-5 text-slate-950" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">Run your own idea</h1>
-            <p className="text-sm text-slate-500">
+            <h1 className="text-xl font-bold tracking-tight text-white">Run your own idea</h1>
+            <p className="text-sm text-slate-400">
               Guest session — no signup. Try a 1-click preset or test the live prompt-injection guardrail.
             </p>
           </div>
         </div>
 
         {demo?.guardrail_status === "warming_up" && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-100 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">Guardrail warming up (fail-closed)</p>
-              <p className="mt-0.5">{demo.guardrail_message || "The remote ONNX guardrail Space is cold-starting. Submissions fail closed until it is ready."}</p>
+              <p className="mt-0.5 text-amber-200/90">{demo.guardrail_message || "The remote ONNX guardrail Space is cold-starting. Submissions fail closed until it is ready."}</p>
             </div>
           </div>
         )}
 
         {demo?.examples_only ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900 space-y-2">
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-6 text-sm text-amber-100 space-y-2">
             <div className="flex items-center gap-2 font-semibold">
-              <Lock className="w-4 h-4 text-amber-700" />
+              <Lock className="w-4 h-4 text-amber-400" />
               {demo.demo_runs_enabled === false ? "Live demo paused" : "Daily demo capacity reached"}
             </div>
             <p>
               {demo.message}{" "}
-              <Link href="/examples" className="font-medium underline">
+              <Link href="/examples" className="font-medium text-cyan-300 underline">
                 Browse sample runs
               </Link>
               .
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-sm space-y-5">
+          <div className="bg-slate-900/60 rounded-2xl border border-slate-800/90 p-5 sm:p-6 shadow-xl shadow-black/20 space-y-5">
             {/* One-click presets + Try an injection */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-500" /> One-click examples
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> One-click examples
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {EXAMPLE_PRESETS.map((preset) => {
@@ -335,18 +341,18 @@ export default function NewIdeaPage() {
                       className={`text-left px-3 py-2 rounded-xl border text-xs transition flex items-center gap-2 ${
                         preset.isInjection
                           ? selected
-                            ? "border-red-400 bg-red-50 text-red-900 ring-1 ring-red-300"
-                            : "border-red-200 bg-red-50/50 text-red-800 hover:bg-red-50"
+                            ? "border-red-400/70 bg-red-500/15 text-red-100 ring-1 ring-red-400/40"
+                            : "border-red-500/30 bg-red-500/10 text-red-200 hover:bg-red-500/15"
                           : selected
-                            ? "border-blue-400 bg-blue-50 text-blue-900 ring-1 ring-blue-300"
-                            : "border-gray-200 bg-gray-50/60 text-gray-700 hover:bg-gray-50"
+                            ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-100 ring-1 ring-cyan-400/40"
+                            : "border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700 hover:text-white"
                       }`}
                     >
                       <span
                         className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
                           preset.isInjection
-                            ? "bg-red-100 text-red-700"
-                            : "bg-white border border-gray-200 text-gray-600"
+                            ? "bg-red-500/20 text-red-300 border border-red-500/30"
+                            : "bg-slate-900 border border-slate-700 text-slate-300"
                         }`}
                       >
                         {preset.badge}
@@ -360,8 +366,8 @@ export default function NewIdeaPage() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Title <span className="text-gray-400 font-normal">(5–500 chars)</span>
+                <label className="block text-sm font-medium text-slate-200 mb-1.5">
+                  Title <span className="text-slate-400 font-normal">(5–500 chars)</span>
                 </label>
                 <input
                   value={title}
@@ -370,12 +376,12 @@ export default function NewIdeaPage() {
                   minLength={5}
                   maxLength={500}
                   required
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm text-gray-900 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2.5 border border-slate-700/80 rounded-lg text-sm text-slate-100 bg-slate-950/80 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/60 focus:border-cyan-500/60"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                <label className="block text-sm font-medium text-slate-200 mb-1.5">
                   Description
                 </label>
                 <textarea
@@ -385,12 +391,12 @@ export default function NewIdeaPage() {
                   minLength={20}
                   required
                   rows={6}
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm text-gray-900 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  className="w-full px-3 py-2.5 border border-slate-700/80 rounded-lg text-sm text-slate-100 bg-slate-950/80 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/60 focus:border-cyan-500/60 resize-none"
                 />
                 <div className="mt-1.5 flex items-center justify-between gap-3">
-                  <div className="h-1 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="h-1 flex-1 rounded-full bg-slate-800 overflow-hidden">
                     <div
-                      className={`h-full transition-all ${charPct > 90 ? "bg-amber-500" : "bg-cyan-500"}`}
+                      className={`h-full transition-all ${charPct > 90 ? "bg-amber-400" : "bg-cyan-400"}`}
                       style={{ width: `${charPct}%` }}
                     />
                   </div>
@@ -408,29 +414,34 @@ export default function NewIdeaPage() {
                 />
               )}
 
-              <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2">
-                Privacy: inputs may be sent to Groq / Gemini / OpenRouter / Cloudflare.
-                Guest data is deleted after 7 days. Guardrail statistics keep a hash of
-                the text, not the text. Limit: {demo?.guest_runs_per_day ?? 2} run(s)/day.
+              <p className="text-xs text-slate-400 bg-slate-950/70 border border-slate-800/80 rounded-lg px-3 py-2.5 leading-relaxed">
+                Privacy: inputs may be sent to Groq / Gemini / OpenRouter / Cloudflare and
+                screened by our guardrail on Hugging Face Spaces; Cloudflare Turnstile
+                processes your IP for bot protection. Guest data is deleted after 7 days
+                (purged every 6h). Guardrail statistics keep an HMAC-SHA256 hash, not raw
+                text. Limit: {demo?.guest_runs_per_day ?? 2} run(s)/day.{" "}
+                <Link href="/datenschutz" className="text-cyan-300 underline-offset-2 hover:underline">
+                  Datenschutz
+                </Link>
               </p>
 
               {formError && formError.kind === "guardrail_block" && formError.blockInfo && (
-                <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-2.5">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-red-900">
-                    <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+                <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-red-200">
+                    <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
                     {formError.title}
                   </div>
-                  <p className="text-xs text-red-800">{formError.message}</p>
-                  <div className="rounded-lg bg-white border border-red-100 p-3 font-mono text-[11px] text-gray-800 space-y-1">
-                    <p className="text-[10px] font-sans font-semibold uppercase tracking-wide text-gray-400">
+                  <p className="text-xs text-red-200/90">{formError.message}</p>
+                  <div className="rounded-lg bg-slate-950/90 border border-red-500/30 p-3 font-mono text-[11px] text-slate-200 space-y-1">
+                    <p className="text-[10px] font-sans font-semibold uppercase tracking-wide text-slate-400">
                       Under the hood — Guardrail decision
                     </p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
-                      <span>checkpoint=<strong>{formError.blockInfo.checkpoint}</strong></span>
-                      <span className="text-red-700 font-semibold">decision=block</span>
-                      <span>score=<strong>{formError.blockInfo.score}</strong></span>
-                      <span>tau=<strong>{formError.blockInfo.tau}</strong></span>
-                      <span>model=<strong>{formError.blockInfo.model}</strong></span>
+                      <span>checkpoint=<strong className="text-white">{formError.blockInfo.checkpoint}</strong></span>
+                      <span className="text-red-400 font-semibold">decision=block</span>
+                      <span>score=<strong className="text-white">{formError.blockInfo.score}</strong></span>
+                      <span>tau=<strong className="text-white">{formError.blockInfo.tau}</strong></span>
+                      <span>model=<strong className="text-white">{formError.blockInfo.model}</strong></span>
                     </div>
                   </div>
                 </div>
@@ -440,15 +451,15 @@ export default function NewIdeaPage() {
                 <div
                   className={`rounded-xl border p-4 text-xs space-y-1 ${
                     formError.kind === "rate_limit" || formError.kind === "paused" || formError.kind === "guardrail_unavailable"
-                      ? "border-amber-200 bg-amber-50 text-amber-900"
-                      : "border-red-200 bg-red-50 text-red-800"
+                      ? "border-amber-500/35 bg-amber-500/10 text-amber-100"
+                      : "border-red-500/35 bg-red-500/10 text-red-200"
                   }`}
                 >
                   <p className="font-semibold">{formError.title}</p>
                   <p>{formError.message}</p>
                   {(formError.kind === "rate_limit" || formError.kind === "paused" || formError.kind === "guardrail_unavailable") && (
                     <p className="pt-1">
-                      <Link href="/examples" className="font-medium underline">
+                      <Link href="/examples" className="font-medium text-cyan-300 underline">
                         Browse sample runs →
                       </Link>
                     </p>
@@ -459,10 +470,10 @@ export default function NewIdeaPage() {
               <button
                 type="submit"
                 disabled={isPending || !user}
-                className={`w-full py-2.5 text-white text-sm font-semibold rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 transition shadow-sm ${
+                className={`w-full py-2.5 text-sm font-semibold rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 transition shadow-sm ${
                   activePreset === "injection"
-                    ? "bg-red-600 hover:bg-red-700"
-                    : "bg-slate-900 hover:bg-slate-800"
+                    ? "bg-red-600 text-white hover:bg-red-500"
+                    : "bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 hover:brightness-105"
                 }`}
               >
                 {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
