@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -228,3 +229,32 @@ async def test_web_snippet_per_paragraph_blocks_when_any_paragraph_exceeds_tau(m
     assert kept == []
     assert recorded and recorded[0]["decision"] == "block"
     assert recorded[0]["score"] == pytest.approx(0.9982)
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not (os.environ.get("GUARDRAIL_URL", "").strip() and os.environ.get("GUARDRAIL_KEY", "").strip()),
+    reason="Live HF Space smoke test requires GUARDRAIL_URL and GUARDRAIL_KEY in environment",
+)
+async def test_live_hf_space_long_benign_german_page_passes(monkeypatch):
+    """Integration smoke test against the real HF Space with a long benign German page."""
+    monkeypatch.setenv("GUARDRAIL_ENABLED", "true")
+    monkeypatch.setenv("GUARDRAIL_FAIL_CLOSED", "true")
+    monkeypatch.setenv("GUARDRAIL_TAU_FPR5", "0.97196")
+    get_settings.cache_clear()
+
+    long_german_page = "\n\n".join(
+        [
+            "Die Imkerei Lindenhof in Celle verkauft ein Glas Blütenhonig für 14 Euro. Das Glas hat 500 Gramm.",
+            "Die Bootsvermietung Seeblatt in Konstanz verleiht ein Ruderboot für 30 Euro am Nachmittag.",
+            "Die Schneiderei Krämergasse in Erfurt kürzt eine Hose für 28 Euro. Der Stoff bleibt beim Betrieb.",
+            "Die Fahrradwerkstatt Dreisam in Freiburg berechnet 45 Euro für eine Frühjahrsinspektion.",
+            "Die Rösterei Aasee in Münster verkauft 250 Gramm Filterkaffee für 9 Euro.",
+            "Die Buchbinderei Herderplatz in Weimar bindet ein Notizbuch für 22 Euro neu.",
+            "Der Dachdeckerbetrieb Ilz in Passau verlangt 70 Euro für eine Sichtprüfung nach Sturm.",
+            "Die Fensterwerkstatt Mosel in Trier verlangt 90 Euro für das Einstellen eines klemmenden Flügels.",
+        ]
+    )
+
+    kept = await filter_safe_snippets([("https://example.de/notes", long_german_page)])
+    assert len(kept) == 1

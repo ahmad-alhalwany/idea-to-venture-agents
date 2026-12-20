@@ -12,8 +12,6 @@ const FALLBACK_GITHUB =
   "https://github.com/ahmad-alhalwany/idea-to-venture-agents";
 const FALLBACK_GUARDRAIL =
   "https://github.com/ahmad-alhalwany/eu-guardrail-slm";
-const FALLBACK_RESEARCH =
-  "https://github.com/ahmad-alhalwany/eu-guardrail-slm/blob/main/docs/research_summary_prompt_injection_audit.pdf";
 
 export default function LandingPage() {
   const { data: demo } = useQuery({
@@ -28,7 +26,6 @@ export default function LandingPage() {
   const github = demo?.github_url || FALLBACK_GITHUB;
   const caseStudy = demo?.case_study_url || portfolio;
   const guardrailRepo = demo?.guardrail_repo_url || FALLBACK_GUARDRAIL;
-  const researchPdf = demo?.research_pdf_url || FALLBACK_RESEARCH;
 
   return (
     <div className="min-h-screen bg-[#0b1220] text-slate-100">
@@ -83,14 +80,6 @@ export default function LandingPage() {
             Browse examples (0 LLM)
           </Link>
           <a
-            href={researchPdf}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-600 px-5 py-2.5 text-sm text-slate-200 hover:border-slate-400"
-          >
-            Research summary
-          </a>
-          <a
             href={github}
             target="_blank"
             rel="noreferrer"
@@ -98,6 +87,9 @@ export default function LandingPage() {
           >
             <Code2 className="h-4 w-4" /> GitHub
           </a>
+          <span className="inline-flex items-center rounded-lg border border-slate-700/80 bg-slate-900/60 px-4 py-2.5 text-xs text-slate-400">
+            Paper: in preparation
+          </span>
         </div>
 
         {demo?.examples_only && (
@@ -154,9 +146,9 @@ export default function LandingPage() {
               </p>
               <p className="mt-2 leading-relaxed text-amber-200/90">
                 <strong>Known limits:</strong> Strong on classic override injections, but
-                under-calibrated for subtle task-aligned instructions and blind to false
-                factual claims (e.g. fabricated competitor claims). Does not detect PII or
-                assign sub-categories. Search-snippet URLs are marked{" "}
+                mostly misses task-aligned instructions and false claims (e.g. fabricated
+                competitor claims). Does not detect PII or assign sub-categories.
+                Search-snippet URLs are marked{" "}
                 <span className="font-mono">unverified</span>.
               </p>
               <p className="mt-2 leading-relaxed">
@@ -179,14 +171,7 @@ export default function LandingPage() {
                   Hugging Face ONNX repo
                 </a>
                 {" · "}
-                <a
-                  href={researchPdf}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-cyan-300 underline-offset-2 hover:underline"
-                >
-                  Research summary (PDF)
-                </a>
+                <span className="text-slate-400">Paper: in preparation</span>
               </p>
               {demo?.guardrail_status === "warming_up" && (
                 <p className="mt-3 text-amber-200/90">{demo.guardrail_message}</p>
