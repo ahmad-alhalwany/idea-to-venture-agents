@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { getDemoStatus } from "@/lib/api";
 
-const FALLBACK_VIDEO = "/videos/idea-to-venture-demo.mp4";
+const DEFAULT_VIDEO = "/videos/demo-tour-1min.mp4";
 const FALLBACK_PORTFOLIO = "https://portfolio-xi-opal-35.vercel.app";
 const FALLBACK_GITHUB =
   "https://github.com/ahmad-alhalwany/idea-to-venture-agents";
@@ -87,7 +87,8 @@ export default function LandingPage() {
     retry: 1,
   });
 
-  const videoUrl = demo?.video_url || FALLBACK_VIDEO;
+  const videoUrl =
+    process.env.NEXT_PUBLIC_DEMO_VIDEO_URL || demo?.video_url || DEFAULT_VIDEO;
   const portfolio = demo?.portfolio_url || FALLBACK_PORTFOLIO;
   const github = demo?.github_url || FALLBACK_GITHUB;
   const guardrailRepo = demo?.guardrail_repo_url || FALLBACK_GUARDRAIL;

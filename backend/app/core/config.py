@@ -94,7 +94,7 @@ class Settings(BaseSettings):
     demo_turnstile_secret_key: str = ""
     demo_turnstile_site_key: str = ""
     # Empty secret in development → Turnstile check skipped
-    demo_video_url: str = "/videos/idea-to-venture-demo.mp4"
+    demo_video_url: str = "/videos/demo-tour-1min.mp4"
     demo_portfolio_url: str = "https://portfolio-xi-opal-35.vercel.app"
     demo_github_url: str = "https://github.com/ahmad-alhalwany/idea-to-venture-agents"
     demo_case_study_url: str = "https://portfolio-xi-opal-35.vercel.app"
