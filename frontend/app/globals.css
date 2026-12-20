@@ -1,35 +1,47 @@
 @import "tailwindcss";
 
-/* App is light-themed; do not inherit OS dark-mode foreground
+/* App workspace is light-themed; do not inherit OS dark-mode foreground
    (that made input text ~#ededed on white cards — unreadable). */
 :root {
-  --background: #f9fafb; /* gray-50 */
-  --foreground: #111827; /* gray-900 */
+  --background: #f8fafc; /* slate-50 */
+  --foreground: #0f172a; /* slate-900 */
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
 }
 
 /* Readable form controls even if a parent color changes */
 input,
 textarea,
 select {
-  color: #111827;
+  color: #0f172a;
   background-color: #ffffff;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: #9ca3af; /* gray-400 — visible but distinct from value */
+  color: #94a3b8; /* slate-400 — visible but distinct from value */
   opacity: 1;
+}
+
+/* Subtle architectural dot grid for the dark landing hero */
+.bg-hero-grid {
+  background-image:
+    radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
 }

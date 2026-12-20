@@ -10,6 +10,7 @@ import {
   getUnderTheHood, verifyAuditLog, getEvidence, reportGuardrailFalsePositive, getDemoStatus
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { AppHeader } from "@/components/AppHeader";
 import { STAGE_META } from "@/lib/utils";
 import { useEvaluationStream } from "@/lib/useEvaluationStream";
 import { useMarketStream } from "@/lib/useMarketStream";
@@ -1733,12 +1734,33 @@ function IdeaDetailContent() {
   };
 
   if (isLoading) return (
-    <div className="min-h-screen flex items-center justify-center">
-      <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
+    <div className="min-h-screen bg-slate-50">
+      <AppHeader maxWidth="4xl" />
+      <div className="max-w-4xl mx-auto px-4 py-8 space-y-4">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 animate-pulse space-y-4">
+          <div className="h-6 w-2/5 rounded bg-slate-200" />
+          <div className="h-4 w-4/5 rounded bg-slate-100" />
+          <div className="flex gap-2">
+            <div className="h-6 w-20 rounded-full bg-slate-100" />
+            <div className="h-6 w-24 rounded-full bg-slate-100" />
+            <div className="h-6 w-20 rounded-full bg-slate-100" />
+          </div>
+        </div>
+      </div>
     </div>
   );
 
-  if (!idea) return <div className="p-8 text-gray-500">Idea not found</div>;
+  if (!idea) return (
+    <div className="min-h-screen bg-slate-50">
+      <AppHeader maxWidth="4xl" />
+      <div className="max-w-4xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
+        Idea not found.{" "}
+        <Link href="/examples" className="text-cyan-700 font-medium underline">
+          Browse examples
+        </Link>
+      </div>
+    </div>
+  );
 
   const stageMeta = STAGE_META[idea.current_stage];
 
@@ -1823,28 +1845,32 @@ function IdeaDetailContent() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto px-4 py-4">
-          <Link href="/ideas" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900">
-            <ArrowLeft className="w-4 h-4" /> All Ideas
+    <div className="min-h-screen bg-slate-50">
+      <AppHeader maxWidth="4xl" />
+
+      <main className="max-w-4xl mx-auto px-4 py-6 sm:py-8 space-y-6">
+        <div>
+          <Link
+            href={user?.is_guest ? "/examples" : "/ideas"}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            {user?.is_guest ? "Back to Examples" : "Back to All Ideas"}
           </Link>
         </div>
-      </header>
 
-      <main className="max-w-4xl mx-auto px-4 py-8 space-y-6">
         {/* Idea Header */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
-          <div className="flex items-start justify-between gap-4 mb-4">
-            <h1 className="text-xl font-bold text-gray-900 leading-tight">{idea.title}</h1>
-            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium flex-shrink-0 ${stageMeta?.color ?? "bg-gray-100 text-gray-700"}`}>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 leading-tight">{idea.title}</h1>
+            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium flex-shrink-0 ${stageMeta?.color ?? "bg-slate-100 text-slate-700"}`}>
               {stageMeta?.label ?? idea.current_stage}
             </span>
           </div>
-          <p className="text-sm text-gray-600 leading-relaxed mb-5">{idea.description}</p>
+          <p className="text-sm text-slate-600 leading-relaxed mb-5">{idea.description}</p>
 
-          {/* Stage Progress */}
-          <div className="overflow-x-auto pb-1">
+          {/* Stage Progress + Guardrail Checkpoints */}
+          <div className="pt-1">
             <StageProgress
               current={idea.current_stage}
               checkpoints={checkpointStates}

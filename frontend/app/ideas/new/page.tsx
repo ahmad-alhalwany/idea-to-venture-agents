@@ -6,7 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createIdea, getDemoStatus } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Lightbulb, ShieldAlert, Sparkles, AlertTriangle, Lock } from "lucide-react";
+import { AppHeader } from "@/components/AppHeader";
+import { Loader2, Lightbulb, ShieldAlert, Sparkles, AlertTriangle, Lock } from "lucide-react";
 
 type TurnstileApi = {
   render: (
@@ -272,29 +273,22 @@ export default function NewIdeaPage() {
   };
 
   const maxChars = demo?.max_idea_chars ?? 4000;
+  const charCount = title.length + description.length;
+  const charPct = Math.min(100, Math.round((charCount / maxChars) * 100));
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-100">
-        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
-          <Link href="/examples" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900">
-            <ArrowLeft className="w-4 h-4" /> Examples
-          </Link>
-          <Link href="/" className="text-xs text-gray-400 hover:text-gray-700">
-            Overview
-          </Link>
-        </div>
-      </header>
+    <div className="min-h-screen bg-slate-50">
+      <AppHeader maxWidth="2xl" />
 
       <main className="max-w-2xl mx-auto px-4 py-6 sm:py-8 space-y-5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-            <Lightbulb className="w-5 h-5 text-blue-600" />
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-900 to-cyan-700 flex items-center justify-center shrink-0 shadow-sm">
+            <Lightbulb className="w-5 h-5 text-cyan-300" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-gray-900">Run your own idea</h1>
-            <p className="text-sm text-gray-500">
-              Guest session — no signup. Try a one-click example or test the live prompt-injection guardrail.
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Run your own idea</h1>
+            <p className="text-sm text-slate-500">
+              Guest session — no signup. Try a 1-click preset or test the live prompt-injection guardrail.
             </p>
           </div>
         </div>
@@ -393,9 +387,17 @@ export default function NewIdeaPage() {
                   rows={6}
                   className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm text-gray-900 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                 />
-                <p className="text-xs text-gray-400 mt-1">
-                  {title.length + description.length} / {maxChars} characters
-                </p>
+                <div className="mt-1.5 flex items-center justify-between gap-3">
+                  <div className="h-1 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className={`h-full transition-all ${charPct > 90 ? "bg-amber-500" : "bg-cyan-500"}`}
+                      style={{ width: `${charPct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-mono text-slate-400 shrink-0">
+                    {charCount} / {maxChars}
+                  </p>
+                </div>
               </div>
 
               {siteKey && (
@@ -457,7 +459,11 @@ export default function NewIdeaPage() {
               <button
                 type="submit"
                 disabled={isPending || !user}
-                className="w-full py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2"
+                className={`w-full py-2.5 text-white text-sm font-semibold rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 transition shadow-sm ${
+                  activePreset === "injection"
+                    ? "bg-red-600 hover:bg-red-700"
+                    : "bg-slate-900 hover:bg-slate-800"
+                }`}
               >
                 {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 {activePreset === "injection" ? "Test injection against guardrail" : "Start pipeline"}
