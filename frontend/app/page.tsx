@@ -16,8 +16,7 @@ import {
 } from "lucide-react";
 import { getDemoStatus } from "@/lib/api";
 
-const FALLBACK_VIDEO =
-  "https://portfolio-xi-opal-35.vercel.app/videos/idea-to-venture-demo.mp4";
+const FALLBACK_VIDEO = "/videos/idea-to-venture-demo.mp4";
 const FALLBACK_PORTFOLIO = "https://portfolio-xi-opal-35.vercel.app";
 const FALLBACK_GITHUB =
   "https://github.com/ahmad-alhalwany/idea-to-venture-agents";
@@ -257,7 +256,7 @@ export default function LandingPage() {
               <span className="h-2.5 w-2.5 rounded-full bg-slate-700" />
             </div>
             <span className="font-mono text-[11px] text-slate-400">
-              End-to-end walkthrough (2 min)
+              End-to-end walkthrough (1 min)
             </span>
             <span className="w-10" />
           </div>
