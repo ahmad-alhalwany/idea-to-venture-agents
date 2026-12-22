@@ -114,3 +114,45 @@ def test_enforce_idea_length(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         limits.enforce_idea_length("12345", "x" * 40)
     assert exc.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_startup_refuses_when_demo_runs_enabled_without_turnstile(monkeypatch):
+    from app.main import app, lifespan
+
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("DEMO_RUNS_ENABLED", "true")
+    monkeypatch.setenv("DEMO_TURNSTILE_SECRET_KEY", "")
+    get_settings.cache_clear()
+
+    with pytest.raises(RuntimeError, match="DEMO_TURNSTILE_SECRET_KEY"):
+        async with lifespan(app):
+            pass
+
+
+def test_startup_refuses_when_demo_mode_true_without_turnstile(monkeypatch):
+    from app.main import validate_startup_config
+
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("DEMO_RUNS_ENABLED", "false")
+    monkeypatch.setenv("DEMO_TURNSTILE_SECRET_KEY", "")
+    get_settings.cache_clear()
+
+    with pytest.raises(RuntimeError, match="DEMO_TURNSTILE_SECRET_KEY"):
+        validate_startup_config()
+
+
+def test_startup_allows_when_turnstile_set_or_demo_disabled(monkeypatch):
+    from app.main import validate_startup_config
+
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("DEMO_RUNS_ENABLED", "true")
+    monkeypatch.setenv("DEMO_TURNSTILE_SECRET_KEY", "test-secret")
+    get_settings.cache_clear()
+    validate_startup_config()
+
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("DEMO_RUNS_ENABLED", "false")
+    monkeypatch.setenv("DEMO_TURNSTILE_SECRET_KEY", "")
+    get_settings.cache_clear()
+    validate_startup_config()

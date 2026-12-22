@@ -1,35 +1,138 @@
 @import "tailwindcss";
 
-/* App is light-themed; do not inherit OS dark-mode foreground
-   (that made input text ~#ededed on white cards — unreadable). */
 :root {
-  --background: #f9fafb; /* gray-50 */
-  --foreground: #111827; /* gray-900 */
+  --background: #070c17;
+  --foreground: #f1f5f9;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
 }
 
-/* Readable form controls even if a parent color changes */
 input,
 textarea,
 select {
-  color: #111827;
-  background-color: #ffffff;
+  color: #f1f5f9;
+  background-color: #0f172a;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: #9ca3af; /* gray-400 — visible but distinct from value */
+  color: #64748b;
   opacity: 1;
+}
+
+/* Subtle architectural dot grid for the dark landing hero */
+.bg-hero-grid {
+  background-image:
+    radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Scoped dark-surface harmonization for legacy light-mode utility panels (/ideas/[id]) */
+.dark-surface .bg-white {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+}
+.dark-surface .bg-gray-50,
+.dark-surface .bg-slate-50 {
+  background-color: rgba(15, 23, 42, 0.45) !important;
+}
+.dark-surface .bg-gray-100,
+.dark-surface .bg-slate-100 {
+  background-color: rgba(30, 41, 59, 0.75) !important;
+}
+.dark-surface .border-gray-100,
+.dark-surface .border-gray-200,
+.dark-surface .border-slate-100,
+.dark-surface .border-slate-200 {
+  border-color: rgba(51, 65, 85, 0.75) !important;
+}
+.dark-surface .text-gray-900,
+.dark-surface .text-slate-900 {
+  color: #f8fafc !important;
+}
+.dark-surface .text-gray-800,
+.dark-surface .text-slate-800 {
+  color: #e2e8f0 !important;
+}
+.dark-surface .text-gray-700,
+.dark-surface .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+.dark-surface .text-gray-600,
+.dark-surface .text-slate-600 {
+  color: #94a3b8 !important;
+}
+.dark-surface .text-gray-500,
+.dark-surface .text-slate-500 {
+  color: #94a3b8 !important;
+}
+.dark-surface .bg-emerald-50,
+.dark-surface .bg-green-50 {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+.dark-surface .text-emerald-700,
+.dark-surface .text-emerald-800,
+.dark-surface .text-green-700,
+.dark-surface .text-green-800 {
+  color: #6ee7b7 !important;
+}
+.dark-surface .border-emerald-200,
+.dark-surface .border-green-200 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+.dark-surface .bg-amber-50,
+.dark-surface .bg-yellow-50 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+.dark-surface .text-amber-700,
+.dark-surface .text-amber-800,
+.dark-surface .text-amber-900,
+.dark-surface .text-yellow-800 {
+  color: #fcd34d !important;
+}
+.dark-surface .border-amber-200,
+.dark-surface .border-yellow-200 {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+.dark-surface .bg-red-50 {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+}
+.dark-surface .text-red-700,
+.dark-surface .text-red-800,
+.dark-surface .text-red-900 {
+  color: #fca5a5 !important;
+}
+.dark-surface .border-red-200 {
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+.dark-surface .bg-blue-50,
+.dark-surface .bg-indigo-50,
+.dark-surface .bg-purple-50 {
+  background-color: rgba(56, 189, 248, 0.12) !important;
+}
+.dark-surface .text-blue-700,
+.dark-surface .text-blue-800,
+.dark-surface .text-indigo-700,
+.dark-surface .text-purple-700 {
+  color: #7dd3fc !important;
+}
+.dark-surface .border-blue-200,
+.dark-surface .border-indigo-200 {
+  border-color: rgba(56, 189, 248, 0.35) !important;
 }

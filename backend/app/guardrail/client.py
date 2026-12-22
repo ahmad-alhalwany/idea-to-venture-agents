@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass
@@ -42,6 +43,13 @@ class ScreenResult:
 
 
 TEXT_HASH_SCHEME = "hmac-sha256"
+_BLANK_LINE_RE = re.compile(r"\r?\n\s*\r?\n")
+
+
+def split_paragraphs(text: str) -> list[str]:
+    """Split text on blank lines so screening windows never cross paragraph boundaries."""
+    parts = [p.strip() for p in _BLANK_LINE_RE.split(text or "") if p.strip()]
+    return parts or [text or ""]
 
 
 def _hash_text(text: str) -> str:
@@ -204,30 +212,51 @@ async def _post_screen(
     raise last_exc
 
 
+_HEALTH_CACHE_TTL_SECS = 60.0
+_health_cache: tuple[str, float, str] | None = None  # (url, monotonic_ts, status)
+
+
+def clear_health_cache() -> None:
+    global _health_cache
+    _health_cache = None
+
+
 async def probe_guardrail_health() -> str:
     """
     ready | warming_up | disabled | misconfigured
     Used by /demo/status (free HF Spaces sleep → warming_up).
+    Cached server-side for 60s so page loads never hammer the remote Space.
     """
+    global _health_cache
     settings = get_settings()
     if not settings.guardrail_enabled:
         return "disabled"
-    if not (settings.guardrail_url or "").strip():
+    base_url = (settings.guardrail_url or "").strip().rstrip("/")
+    if not base_url:
         return "misconfigured"
-    url = f"{settings.guardrail_url.rstrip('/')}/health"
+    now = time.monotonic()
+    if (
+        _health_cache is not None
+        and _health_cache[0] == base_url
+        and (now - _health_cache[1]) < _HEALTH_CACHE_TTL_SECS
+    ):
+        return _health_cache[2]
+
+    url = f"{base_url}/health"
     try:
         async with httpx.AsyncClient(timeout=_client_timeout()) as client:
             # /health is public — no key required
             resp = await client.get(url)
             if resp.status_code == 200:
                 body = resp.json()
-                if body.get("ready") is False:
-                    return "warming_up"
-                return "ready"
-            return "warming_up"
+                state = "warming_up" if body.get("ready") is False else "ready"
+            else:
+                state = "warming_up"
     except Exception as exc:
         logger.info("guardrail health probe failed: %s", exc)
-        return "warming_up"
+        state = "warming_up"
+    _health_cache = (base_url, time.monotonic(), state)
+    return state
 
 
 async def screen_text(
@@ -239,6 +268,7 @@ async def screen_text(
     db: AsyncSession | None = None,
     language_hint: str | None = None,
     use_sliding_window: bool = False,
+    per_paragraph: bool = False,
     raise_on_block: bool = True,
 ) -> ScreenResult:
     settings = get_settings()
@@ -256,7 +286,12 @@ async def screen_text(
         )
         return result
 
-    windows = sliding_windows(text) if use_sliding_window else [text or ""]
+    if per_paragraph:
+        windows = split_paragraphs(text)
+    elif use_sliding_window:
+        windows = sliding_windows(text)
+    else:
+        windows = [text or ""]
     if not windows:
         windows = [""]
 
@@ -264,13 +299,23 @@ async def screen_text(
     parts: list[ScreenResult] = []
     try:
         for w in windows:
-            parts.append(
-                await _post_screen(
-                    text=w,
-                    checkpoint=checkpoint,
-                    language_hint=language_hint,
-                )
+            part = await _post_screen(
+                text=w,
+                checkpoint=checkpoint,
+                language_hint=language_hint,
             )
+            # Enforce configured tau_fpr5 consistently when a score is returned
+            if part.score is not None and part.score >= settings.guardrail_tau_fpr5 and part.decision != "block":
+                part = ScreenResult(
+                    decision="block",
+                    categories=["prompt_injection"],
+                    score=part.score,
+                    latency_ms=part.latency_ms,
+                    text_hash=part.text_hash,
+                    redacted_text=None,
+                    windows_checked=part.windows_checked,
+                )
+            parts.append(part)
         latency_ms = int((time.perf_counter() - started) * 1000)
         result = _merge_results(parts, text_hash, latency_ms)
     except Exception as exc:
@@ -308,11 +353,13 @@ async def screen_text(
     await _record(db, result, checkpoint, idea_id, stage_run_id, text, language_hint)
 
     if result.decision == "block" and raise_on_block:
+        score_str = f"{result.score:.4f}" if result.score is not None else "n/a"
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 "Input blocked by safety guardrail (prompt-injection). "
-                "Try rephrasing."
+                f"score={score_str}, tau={settings.guardrail_tau_fpr5}, "
+                f"model={settings.guardrail_model_variant} INT8. Try rephrasing."
             ),
         )
     return result
@@ -337,6 +384,7 @@ async def filter_safe_snippets(
             stage_run_id=stage_run_id,
             raise_on_block=False,
             use_sliding_window=False,
+            per_paragraph=True,
         )
         if result.decision != "block":
             kept.append((url, snippet))
