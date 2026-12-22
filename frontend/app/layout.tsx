@@ -18,11 +18,23 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Idea-to-Venture — Multi-Agent Pipeline",
+    default: "Idea-to-Venture — Multi-Agent Pipeline & Multilingual Guardrail",
     template: "%s | Idea-to-Venture",
   },
   description:
-    "Multi-agent venture evaluation pipeline with LangGraph HITL approval gates, PostgreSQL RLS, audit hash chain, and ONNX INT8 prompt-injection screening.",
+    "5-agent LangGraph HITL pipeline with PostgreSQL RLS, SHA-256 audit chain, deterministic Python finance, and an ONNX INT8 multilingual prompt-injection guardrail (EN/DE/AR/mixed).",
+  openGraph: {
+    title: "Idea-to-Venture — Multi-Agent Pipeline & Multilingual Guardrail",
+    description:
+      "5-agent LangGraph HITL pipeline with PostgreSQL RLS, SHA-256 audit chain, and ONNX INT8 prompt-injection screening (84.4% classic recall, 0% long-page FPR, 0% Arabic benign denial).",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Idea-to-Venture — Multi-Agent Pipeline & Multilingual Guardrail",
+    description:
+      "5-agent LangGraph HITL pipeline with PostgreSQL RLS, SHA-256 audit chain, and ONNX INT8 prompt-injection screening.",
+  },
 };
 
 export const viewport: Viewport = {
@@ -46,6 +58,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 text-xs">
               <span>Idea-to-Venture Agent Pipeline</span>
               <nav aria-label="Rechtliches und Links" className="flex flex-wrap gap-4">
+                <Link href="/attacks" className="hover:text-slate-200 transition-colors">
+                  Attacks
+                </Link>
+                <Link href="/research" className="hover:text-slate-200 transition-colors">
+                  Research
+                </Link>
+                <Link href="/roadmap" className="hover:text-slate-200 transition-colors">
+                  Roadmap
+                </Link>
                 <Link href="/datenschutz" className="hover:text-slate-200 transition-colors">
                   Datenschutz
                 </Link>

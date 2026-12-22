@@ -78,6 +78,9 @@ export function AppHeader({ maxWidth = "4xl" }: AppHeaderProps) {
 
         <nav className="flex flex-wrap items-center gap-1.5">
           {navLink("/examples", "Examples")}
+          {navLink("/attacks", "Attacks")}
+          {navLink("/research", "Research")}
+          {navLink("/roadmap", "Roadmap")}
           {user && !user.is_guest && navLink("/ideas", "My Ideas")}
           <Link
             href="/ideas/new"

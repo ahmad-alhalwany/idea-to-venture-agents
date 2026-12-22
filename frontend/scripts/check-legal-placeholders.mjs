@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const LEGAL_FILES = ["app/datenschutz/page.tsx"];
+const LEGAL_FILES = ["app/datenschutz/page.tsx", "app/page.tsx"];
 const PLACEHOLDERS = ["[EMAIL]"];
 
 if (process.env.ALLOW_LEGAL_PLACEHOLDERS === "1") {
