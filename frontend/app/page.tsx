@@ -403,7 +403,12 @@ export default function LandingPage() {
             </Link>
             <span className="text-slate-400">
               {t.hiringContact}{" "}
-              <span className="font-mono text-slate-200">[EMAIL]</span>
+              <a
+                href="mailto:ahmad.s.alhalwany@gmail.com"
+                className="font-mono text-slate-200 hover:text-cyan-300 transition-colors"
+              >
+                ahmad.s.alhalwany@gmail.com
+              </a>
             </span>
           </div>
         </section>

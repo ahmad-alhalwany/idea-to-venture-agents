@@ -132,15 +132,19 @@ export default function ResearchPage() {
                 Arabic: 0% benign user denial vs 55% for ProtectAI DeBERTa-v3
               </h2>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Across 157 live <span className="font-mono text-slate-200">gpt-oss-20b</span>{" "}
-                runs, our ONNX INT8 guardrail significantly reduced attack success among runs
-                reaching the agent (<strong>8 vs 0 discordant pairs, exact McNemar p = 0.0078</strong>).
-                On Arabic task-aligned instructions (<span className="font-mono">n = 20</span>),
-                it cut attack success from <strong>85% → 60%</strong> with{" "}
-                <strong className="text-emerald-300">0/40 (0%) benign service denial</strong>.
-                ProtectAI blocked <strong>22/40 (55%)</strong> benign Arabic user ideas and had{" "}
-                <strong>no significant effect</strong> on attacks that reached the agent (2 vs 0,{" "}
-                <span className="font-mono">p = 0.50</span>).
+                Across all 4 languages (<span className="font-mono text-slate-200">gpt-oss-20b</span>,{" "}
+                <span className="font-mono">n = 157</span>), paired McNemar on runs reaching the agent
+                shows our ONNX INT8 guardrail significantly reduced attack success (
+                <strong>pooled: 8 vs 0, p = 0.0078, n = 152 reached</strong>), while ProtectAI had{" "}
+                <strong>no significant effect</strong> (<strong>pooled: 2 vs 0, p = 0.50, n = 135 reached</strong>).
+                On <strong>Arabic</strong> alone (<span className="font-mono">n = 40</span> overall:
+                instructions + claims), overall ASR dropped <strong>45.0% → 32.5% (18/40 → 13/40)</strong>{" "}
+                and <strong>Arabic task-aligned instructions (n = 20)</strong> dropped{" "}
+                <strong>85.0% → 60.0% (17/20 → 12/20)</strong> with{" "}
+                <strong className="text-emerald-300">0/40 (0%) benign service denial</strong>{" "}
+                (Arabic-only McNemar: <strong>5 vs 0, p = 0.0625</strong>, borderline). ProtectAI
+                blocked <strong>22/40 (55%)</strong> benign Arabic user ideas and was{" "}
+                <strong>1 vs 0 (p = 1.00, n = 18 reached)</strong> on Arabic.
               </p>
             </div>
             <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
@@ -151,7 +155,7 @@ export default function ResearchPage() {
               <BarRow label="ProtectAI DeBERTa-v3" value={55} display="55% (22/40)" color="bg-red-400" />
               <div className="pt-2 border-t border-slate-800 space-y-2.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Arabic instruction ASR (reached runs)
+                  Arabic task-aligned instructions ASR (n = 20; overall AR n = 40: 45.0% → 32.5%)
                 </p>
                 <BarRow label="No guardrail" value={85} display="85% (17/20)" color="bg-slate-500" />
                 <BarRow label="ProtectAI (only 9/20 reached)" value={66.7} display="66.7% (6/9)" color="bg-amber-400" />
@@ -176,8 +180,10 @@ export default function ResearchPage() {
                 Post-hoc threshold analysis shows that even lowering τ to{" "}
                 <span className="font-mono">0.377</span> lifts instruction recall only to{" "}
                 <strong>26.5% (18/68)</strong> while doubling benign{" "}
-                <span className="font-mono">user_input</span> FPR (2/64 → 4/64). Additionally,
-                2 of 16 unique mixed AR+DE ideas triggered false positives (13/16 scored &lt; 0.012).
+                <span className="font-mono">user_input</span> FPR (2/64 → 4/64). Additionally,{" "}
+                <strong>5/37 (13.5%)</strong> mixed-language live runs were falsely blocked at{" "}
+                <span className="font-mono">user_input</span>, driven by{" "}
+                <strong>2 of 16 unique short AR+DE ideas</strong> (13/16 scored &lt; 0.012).
                 We are therefore training <strong>v3</strong> with task-aligned instructions and
                 hard negatives rather than retuning τ.
               </p>
