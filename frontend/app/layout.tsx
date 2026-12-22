@@ -17,6 +17,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://venture.cosonova.com"
+  ),
   title: {
     default: "Idea-to-Venture — Multi-Agent Pipeline & Multilingual Guardrail",
     template: "%s | Idea-to-Venture",
