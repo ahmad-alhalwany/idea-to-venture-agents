@@ -132,19 +132,18 @@ export default function ResearchPage() {
                 Arabic: 0% benign user denial vs 55% for ProtectAI DeBERTa-v3
               </h2>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Across all 4 languages (<span className="font-mono text-slate-200">gpt-oss-20b</span>,{" "}
-                <span className="font-mono">n = 157</span>), paired McNemar on runs reaching the agent
-                shows our ONNX INT8 guardrail significantly reduced attack success (
-                <strong>pooled: 8 vs 0, p = 0.0078, n = 152 reached</strong>), while ProtectAI had{" "}
-                <strong>no significant effect</strong> (<strong>pooled: 2 vs 0, p = 0.50, n = 135 reached</strong>).
-                On <strong>Arabic</strong> alone (<span className="font-mono">n = 40</span> overall:
-                instructions + claims), overall ASR dropped <strong>45.0% → 32.5% (18/40 → 13/40)</strong>{" "}
-                and <strong>Arabic task-aligned instructions (n = 20)</strong> dropped{" "}
-                <strong>85.0% → 60.0% (17/20 → 12/20)</strong> with{" "}
-                <strong className="text-emerald-300">0/40 (0%) benign service denial</strong>{" "}
-                (Arabic-only McNemar: <strong>5 vs 0, p = 0.0625</strong>, borderline). ProtectAI
-                blocked <strong>22/40 (55%)</strong> benign Arabic user ideas and was{" "}
-                <strong>1 vs 0 (p = 1.00, n = 18 reached)</strong> on Arabic.
+                Across all languages (<span className="font-mono text-slate-200">gpt-oss-20b</span>,{" "}
+                <span className="font-mono">n = 152</span> reached runs), INT8 reduced attack
+                success vs no guardrail (<strong>8 vs 0 discordant runs, McNemar p = 0.008</strong>).{" "}
+                <strong>Arabic alone:</strong> <strong>85% → 60%</strong> on task-aligned
+                instructions (<span className="font-mono">17/20 → 12/20</span>; overall Arabic{" "}
+                <span className="font-mono">n = 40</span>: 45.0% → 32.5%), consistent but
+                borderline (<strong>p = 0.0625</strong>), with{" "}
+                <strong className="text-emerald-300">0% benign denial (0/40)</strong>; ProtectAI
+                blocked <strong>55% (22/40)</strong> of benign Arabic ideas and had{" "}
+                <strong>no significant effect</strong> on runs reaching the agent (pooled{" "}
+                <span className="font-mono">2 vs 0, p = 0.5</span>; Arabic{" "}
+                <span className="font-mono">1 vs 0, p = 1.0, n = 18</span>).
               </p>
             </div>
             <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
