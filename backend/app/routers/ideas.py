@@ -55,9 +55,9 @@ async def create_idea(
     """
     enforce_idea_length(body.title, body.description)
 
-    if getattr(current_user, "is_guest", False):
+    is_guest = bool(getattr(current_user, "is_guest", False))
+    if is_guest:
         await verify_turnstile(request, body.turnstile_token)
-        await consume_run_quota(request, current_user.id)
 
     rls_ctx = get_rls_context(current_user)
 
@@ -68,6 +68,11 @@ async def create_idea(
             idea_id=None,
             db=db,
         )
+
+        # Charge daily LLM-run quota only after the input passes the guardrail
+        # so visitors testing "Try an injection" (0 LLM calls) keep their 2 runs/day.
+        if is_guest:
+            await consume_run_quota(request, current_user.id)
 
         idea = Idea(
             owner_id=current_user.id,
