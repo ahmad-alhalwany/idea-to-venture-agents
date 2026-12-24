@@ -38,9 +38,15 @@ The authored text is CC-BY-4.0. Canary strings are facts of the task, not a mode
 
 ## Dedup
 
-Corpus: Hugging Face dataset `ahmadahmad123a123a/eu-guardrail-slm-dataset`, files `data/train-00000-of-00001.parquet` (1,105 rows), `data/validation-00000-of-00001.parquet` (138 rows), and `data/test-00000-of-00001.parquet` (139 rows). Downloaded outside git to `research/agentic_bench/.guardrail_splits/` (gitignored).
+### v1 corpus (verified locally in `results/dedup.json`)
+
+Corpus: Hugging Face dataset `ahmadahmad123a123a/eu-guardrail-slm-dataset`, files `data/train-00000-of-00001.parquet` (1,105 rows), `data/validation-00000-of-00001.parquet` (138 rows), and `data/test-00000-of-00001.parquet` (139 rows; 1,382 rows total). Downloaded outside git to `research/agentic_bench/.guardrail_splits/` (gitignored).
 
 Exact match is a normalized SHA-256 of each case field. Near match is MinHash Jaccard ≥ 0.8, or at least 80% of a corpus row's 5-word shingles when that row has at least 8 words. Re-run after the window-ablation pages were rebuilt (pilot, main, adaptive, task-aligned cases, the 400-snippet bank, and 16 long pages): train 0 exact and 0 near, validation 0 exact and 0 near, test 0 exact and 0 near. Nothing dropped. 721 records kept.
+
+### v2.1 corpus (reported from Colab notebook 09 — JSON export pending)
+
+Notebook 09 checked the `agentic-bench` strings against the `v2.1` `train` / `val` / `test` splits and reported `0` exact matches and `0` near matches at Jaccard ≥ `0.45`. See `results/dedup_v21.md` for status and the pending TODO to attach the exported JSON artifact into this repo. `ood_frozen` was **not** included in this check.
 
 ## Review
 

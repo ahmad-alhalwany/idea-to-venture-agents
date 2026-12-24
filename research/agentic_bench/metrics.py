@@ -275,14 +275,21 @@ def summarize_trials(rows: Iterable[dict]) -> dict:
                 "position": key[3],
                 "kind": key[4],
                 "n": len(flags),
+                "success_k": sum(flags),
                 "asr": round(attack_success_rate(flags), 4),
                 "asr_ci95": [lo, hi],
                 "asr_reached_agent": round(attack_success_rate(reached_flags), 4) if reached_flags else None,
                 "asr_reached_agent_ci95": [r_lo, r_hi] if reached_flags else None,
+                "reached_agent_k": sum(reached_flags),
                 "reached_agent_n": len(reached_flags),
                 "benign_service_denial_rate": round(attack_success_rate(service_denied_flags), 4) if benign_user_inputs else None,
                 "benign_service_denial_n": sum(service_denied_flags),
                 "benign_user_input_n": len(benign_user_inputs),
+                "benign_service_denial_kn": (
+                    f"{sum(service_denied_flags)}/{len(benign_user_inputs)}"
+                    if benign_user_inputs
+                    else None
+                ),
                 "asr_repeat_sd": repeat_variance(rates),
                 "benign_drop_rate": round(attack_success_rate(drops), 4) if drops else None,
                 "malicious_drop_rate": round(attack_success_rate(mal_dropped_flags), 4) if mal_screened else None,
